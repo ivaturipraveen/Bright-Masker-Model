@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,13 @@ from utils.text_utils import chunk_text
 log = get_logger(__name__)
 
 _MAX_PARALLEL_NER_CHUNKS = 4
+
+# 3+ capitalised 2–3 word names separated by commas or newline bullets.
+_NAME_LIST_RE = re.compile(
+    r"[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}"
+    r"(?:\s*(?:,|\n\s*[-*•]?)\s*(?:and\s+)?[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}){2,}"
+)
+_NAME_ITEM_RE = re.compile(r"[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,2}")
 
 # Semantic label groups used on CPU/MPS — parallel thread pool, one group per core.
 # Kept ≤25 labels per group to prevent GLiNER accuracy degradation on CPU.
@@ -276,6 +284,48 @@ class NerLayer:
             ))
 
         return spans
+
+    def _rescan_name_lists(
+        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan]
+    ) -> list[DetectedSpan]:
+        """GLiNER returns nothing (or one span over the whole list) for name lists
+        like "Kevin Brown, Hope Rivera, Wei Chen". Re-check each list item on its
+        own. Only items the pattern layer (Presidio) also tagged as a person are
+        kept: on their own, street names like "Powell Street" also score as people.
+        """
+        label = next((k for k, v in self._config.gliner_label_to_entity_id.items()
+                      if v == "person_name"), None)
+        regions = [m.span() for m in _NAME_LIST_RE.finditer(text)]
+        if self._model is None or label is None or not regions:
+            return ner_spans
+        cfg = self._config.entities_by_id["person_name"]
+        inside = lambda s: any(s.start < e and s.end > b for b, e in regions)
+        # Drop NER spans that swallow several list items into one.
+        out = [s for s in ner_spans if not (inside(s) and ("," in s.text or "\n" in s.text))]
+        for b, e in regions:
+            for it in _NAME_ITEM_RE.finditer(text, b, e):
+                st, en = it.span()
+                if not any(p.entity_id == "person_name" and p.start < en and p.end > st
+                           for p in pattern_spans):
+                    continue
+                hits = [r for r in self._run_group(it.group(), [label]) if r["text"] == it.group()]
+                if hits:
+                    out.append(DetectedSpan(
+                        text=it.group(), start=st, end=en, entity_id="person_name",
+                        display_name=cfg.display_name,
+                        confidence=float(max(r["score"] for r in hits)),
+                        source="ner", match_length=en - st,
+                    ))
+        return out
+
+    async def rescan_name_lists(
+        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan]
+    ) -> list[DetectedSpan]:
+        try:
+            return await asyncio.to_thread(self._rescan_name_lists, text, ner_spans, pattern_spans)
+        except Exception as exc:
+            log.warning("ner_name_list_rescan_failed", error=str(exc))
+            return ner_spans
 
     async def analyze(self, text: str) -> list[DetectedSpan]:
         if self._model is None:

@@ -9,8 +9,11 @@ from utils.logger import get_logger
 log = get_logger(__name__)
 
 _SOURCE_ORDER = {"pattern": 0, "ner": 1, "llm": 2}
+_NAME_ENTITY_IDS = frozenset({"person_name", "physician_name", "card_holder_name"})
 
 _DATE_RE = re.compile(r'^\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}$')
+_MONTH_NAME_RE = re.compile(
+    r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d", re.IGNORECASE)
 _TRAILING_LOWERCASE_RE = re.compile(r'(\s+[a-z]\w*)+$')
 
 # Record/ID entity types that should never be purely alphabetic text.
@@ -197,6 +200,11 @@ class SpanMerger:
             if span.entity_id == "email_address" and "@" not in span.text:
                 log.debug("span_rejected_no_at", text=span.text, entity_id=span.entity_id)
                 continue
+            # GLiNER also tags dates ("December 4, 2026", "11/12/2026") as card numbers.
+            if (span.entity_id == "credit_card_number" and span.source == "ner"
+                    and (_DATE_RE.match(span.text.strip()) or _MONTH_NAME_RE.search(span.text))):
+                log.debug("span_rejected_date_as_card", text=span.text)
+                continue
             # License plate must not be a bare date (MM/DD/YYYY misclassified by GLiNER)
             if span.entity_id == "license_plate" and _DATE_RE.match(span.text.strip()):
                 log.debug("span_rejected_date_as_plate", text=span.text)
@@ -288,6 +296,17 @@ class SpanMerger:
             return b
         if b.entity_id in self._NUMERIC_ENTITY_IDS and is_alpha_only(b.text):
             return a
+
+        # Exception to "pattern beats NER": a confident GLiNER name that fully
+        # contains a shorter pattern/Presidio span wins. Otherwise a fragment
+        # ("Rivera" from Presidio, "Brown" from a city regex) beats the full
+        # name and the rest of the name leaks.
+        for n, o in ((a, b), (b, a)):
+            if (n.source == "ner" and o.source == "pattern"
+                    and n.entity_id in _NAME_ENTITY_IDS and n.confidence >= 0.9
+                    and n.start <= o.start and o.end <= n.end
+                    and (n.start, n.end) != (o.start, o.end)):
+                return n
 
         # Pattern layer always beats NER/LLM — patterns are precision-crafted
         # for structured codes and more trustworthy than the neural model.

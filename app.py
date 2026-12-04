@@ -72,6 +72,10 @@ if _static_dir.exists():
 
 class MaskRequest(BaseModel):
     text: str
+    # None = all enabled entities. A list restricts masking to those entity ids
+    # and/or categories (union). An empty list masks nothing.
+    entity_ids: Optional[list[str]] = None
+    categories: Optional[list[str]] = None
 
 
 class EntityCreateRequest(BaseModel):
@@ -329,6 +333,25 @@ async def create_entity(req: EntityCreateRequest):
     }
 
 
+def _resolve_entity_selection(request: "MaskRequest") -> Optional[set[str]]:
+    """Turn entity_ids/categories into a set of ids; 400 on anything unknown."""
+    if request.entity_ids is None and request.categories is None:
+        return None
+    by_id = _app_config.entities_by_id
+    # Ignore blank values (Swagger's default [""]) instead of failing with 400.
+    request.entity_ids = None if request.entity_ids is None else [i for i in request.entity_ids if i.strip()]
+    request.categories = None if request.categories is None else [c for c in request.categories if c.strip()]
+    unknown = [i for i in (request.entity_ids or []) if i not in by_id]
+    known_cats = {c for e in by_id.values() for c in e.policy}
+    unknown_cats = [c for c in (request.categories or []) if c not in known_cats]
+    if unknown or unknown_cats:
+        raise HTTPException(400, f"unknown entity_ids={unknown} categories={unknown_cats}")
+    selected = set(request.entity_ids or [])
+    cats = set(request.categories or [])
+    selected |= {i for i, e in by_id.items() if cats & set(e.policy)}
+    return selected
+
+
 def _max_text_chars() -> int:
     if _settings is None:
         return 500_000
@@ -374,8 +397,9 @@ async def mask_text(request: MaskRequest):
     if len(request.text) > max_chars:
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
+    selected = _resolve_entity_selection(request)
     t0 = time.perf_counter()
-    result = await _pipeline.process(request.text)
+    result = await _pipeline.process(request.text, entity_ids=selected)
     return _build_mask_response(result, _app_config, (time.perf_counter() - t0) * 1000)
 
 
@@ -468,13 +492,14 @@ async def mask_text_stream(request: MaskRequest):
     if len(request.text) > max_chars:
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
+    selected = _resolve_entity_selection(request)
     queue: asyncio.Queue = asyncio.Queue()
     result_holder: list = []
     error_holder: list = []
 
     async def _run() -> None:
         try:
-            res = await _pipeline.process(request.text, progress_queue=queue)
+            res = await _pipeline.process(request.text, progress_queue=queue, entity_ids=selected)
             result_holder.append(res)
         except Exception as exc:
             error_holder.append(exc)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from typing import Optional
@@ -73,10 +74,32 @@ def _trim_multiline_spans(
                 display_name=span.display_name,
                 confidence=span.confidence,
                 source=span.source,
+                match_length=span.match_length,
             ))
         else:
             result.append(span)
     return result
+
+
+_ORDER_ID_CONTEXT_RE = re.compile(
+    r"\b(?:order|booking|reference|ref|confirmation|ticket|tracking|invoice|transaction)"
+    r"\s*(?:id|no\.?|number|#)?\s*[:#]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _relabel_order_ids(text: str, spans: list[DetectedSpan], config: AppConfig) -> list[DetectedSpan]:
+    """A Luhn-valid number right after "Order ID" / "Booking ref" is a reference, not a card."""
+    ref = config.entities_by_id.get("booking_reference")
+    if ref is None:
+        return spans
+    return [
+        s.model_copy(update={"entity_id": ref.id, "display_name": ref.display_name})
+        if s.entity_id == "credit_card_number"
+        and _ORDER_ID_CONTEXT_RE.search(text[max(0, s.start - 30):s.start])
+        else s
+        for s in spans
+    ]
 
 
 class PiiMaskingPipeline:
@@ -109,6 +132,7 @@ class PiiMaskingPipeline:
         self,
         text: str,
         progress_queue: asyncio.Queue | None = None,
+        entity_ids: set[str] | None = None,
     ) -> PipelineOutput:
         await self._ensure_initialized()
 
@@ -116,7 +140,7 @@ class PiiMaskingPipeline:
         structlog.contextvars.bind_contextvars(doc_id=doc_id)
 
         try:
-            return await self._process(text, doc_id, progress_queue)
+            return await self._process(text, doc_id, progress_queue, entity_ids)
         finally:
             structlog.contextvars.clear_contextvars()
 
@@ -125,6 +149,7 @@ class PiiMaskingPipeline:
         text: str,
         doc_id: str,
         progress_queue: asyncio.Queue | None = None,
+        entity_ids: set[str] | None = None,
     ) -> PipelineOutput:
 
         async def emit(event: dict) -> None:
@@ -182,7 +207,22 @@ class PiiMaskingPipeline:
         else:
             ner_spans, ner_ms = _ner_result
 
+        ner_spans = await self.ner_layer.rescan_name_lists(preprocessed.text, ner_spans, pattern_spans)
+        pattern_spans = _relabel_order_ids(preprocessed.text, pattern_spans, self._config)
+        ner_spans = _relabel_order_ids(preprocessed.text, ner_spans, self._config)
+        # Split multi-line spans BEFORE the merge: a span broken across lines
+        # would otherwise win an overlap and then be cut, leaking the other span.
+        pattern_spans = _trim_multiline_spans(pattern_spans, self._no_multiline_ids)
+        ner_spans = _trim_multiline_spans(ner_spans, self._no_multiline_ids)
+
         local_s = time.perf_counter() - t2
+
+        # Per-request selection: drop unselected entities BEFORE the merge so an
+        # unselected span can't win an overlap against a selected one.
+        # shortcut: detection still runs for all entities (no speed-up), narrow NER labels if needed.
+        if entity_ids is not None:
+            pattern_spans = [x for x in pattern_spans if x.entity_id in entity_ids]
+            ner_spans = [x for x in ner_spans if x.entity_id in entity_ids]
 
         log_line(f"  pattern  : {len(pattern_spans):>3} spans  ({pattern_ms:.0f} ms)")
         for _l in _entity_count_lines(pattern_spans):
