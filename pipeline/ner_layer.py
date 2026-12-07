@@ -198,7 +198,7 @@ class NerLayer:
             # Parallel warmup for CPU/MPS — one future per group
             futures = [
                 self._pool.submit(self._model.predict_entities, dummy, group,
-                                  self._config.gliner_threshold)
+                                  self._config.gliner_floor)
                 for group in self._label_groups
             ]
             for f in futures:
@@ -215,7 +215,7 @@ class NerLayer:
     def _run_group(self, chunk: str, labels: list[str]) -> list[dict]:
         try:
             return self._model.predict_entities(
-                chunk, labels, threshold=self._config.gliner_threshold
+                chunk, labels, threshold=self._config.gliner_floor
             )
         except Exception as exc:
             log.warning("ner_group_failed", n_labels=len(labels), error=str(exc))
@@ -228,7 +228,7 @@ class NerLayer:
             ctx = torch.cuda.amp.autocast(dtype=torch.float16)
             with torch.no_grad(), ctx:
                 return self._model.predict_entities(
-                    chunk, self._flat_labels, threshold=self._config.gliner_threshold
+                    chunk, self._flat_labels, threshold=self._config.gliner_floor
                 )
         except Exception as exc:
             log.warning("ner_cuda_flat_failed", error=str(exc))
@@ -261,10 +261,15 @@ class NerLayer:
                 if key not in best or ent["score"] > best[key]["score"]:
                     best[key] = ent
 
+        g = self._config.gliner_threshold
+        thr = {eid: g if cfg.gliner_threshold is None else cfg.gliner_threshold
+               for eid, cfg in self._config.entities_by_id.items()}
         spans: list[DetectedSpan] = []
         for ent in best.values():
             entity_id = label_map.get(ent["label"])
             if not entity_id:
+                continue
+            if ent["score"] < thr.get(entity_id, g):
                 continue
             entity_cfg = self._config.entities_by_id.get(entity_id)
             if not entity_cfg:
@@ -286,7 +291,8 @@ class NerLayer:
         return spans
 
     def _rescan_name_lists(
-        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan]
+        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan],
+        entity_ids: set[str] | None = None,
     ) -> list[DetectedSpan]:
         """GLiNER returns nothing (or one span over the whole list) for name lists
         like "Kevin Brown, Hope Rivera, Wei Chen". Re-check each list item on its
@@ -302,13 +308,18 @@ class NerLayer:
         inside = lambda s: any(s.start < e and s.end > b for b, e in regions)
         # Drop NER spans that swallow several list items into one.
         out = [s for s in ner_spans if not (inside(s) and ("," in s.text or "\n" in s.text))]
+        # One GLiNER call per list item (~100 ms each on CPU): skip it when the
+        # caller did not select person_name, the re-found names would be dropped anyway.
+        if entity_ids is not None and "person_name" not in entity_ids:
+            return out
         for b, e in regions:
             for it in _NAME_ITEM_RE.finditer(text, b, e):
                 st, en = it.span()
                 if not any(p.entity_id == "person_name" and p.start < en and p.end > st
                            for p in pattern_spans):
                     continue
-                hits = [r for r in self._run_group(it.group(), [label]) if r["text"] == it.group()]
+                hits = [r for r in self._run_group(it.group(), [label]) if r["text"] == it.group()
+                         and r["score"] >= self._config.gliner_threshold_for("person_name")]
                 if hits:
                     out.append(DetectedSpan(
                         text=it.group(), start=st, end=en, entity_id="person_name",
@@ -319,10 +330,12 @@ class NerLayer:
         return out
 
     async def rescan_name_lists(
-        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan]
+        self, text: str, ner_spans: list[DetectedSpan], pattern_spans: list[DetectedSpan],
+        entity_ids: set[str] | None = None,
     ) -> list[DetectedSpan]:
         try:
-            return await asyncio.to_thread(self._rescan_name_lists, text, ner_spans, pattern_spans)
+            return await asyncio.to_thread(
+                self._rescan_name_lists, text, ner_spans, pattern_spans, entity_ids)
         except Exception as exc:
             log.warning("ner_name_list_rescan_failed", error=str(exc))
             return ner_spans

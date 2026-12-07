@@ -59,6 +59,9 @@ registry:
     label: Presidio
 entities:
 - id: person_name
+  evidence:
+    authority: ner
+    ner_min_score: 0.9
   display_name: Person / Full Name / Alias
   description: 'Human personal names only: first name, last name, full name, nickname, or alias of a real person. Do NOT flag dates, section headers, department names, medical terms, lab test names, organization
     names, city names, or state names.'
@@ -73,6 +76,9 @@ entities:
     strategy: redact
     format: '[PERSON {n}]'
 - id: physician_name
+  evidence:
+    authority: ner
+    context: ["dr", "doctor", "physician", "md", "m.d.", "attending", "surgeon"]
   display_name: Physician / Doctor Name
   description: 'Name of a doctor or physician identified by the ''Dr.'' or ''Doctor'' title. Example: ''Dr. Robert Hayes'', ''Dr. Miguel Santos''. Always use DOCTOR tag instead of PERSON for medical professionals
     with explicit title.'
@@ -318,6 +324,10 @@ entities:
     strategy: redact
     format: '[DATE {n}]'
 - id: phone_number
+  evidence:
+    authority: pattern
+    validator: phone
+    context: ["phone", "tel", "mobile", "cell", "call", "contact", "reach"]
   display_name: Phone Number
   description: Flag only the actual digit sequence of a phone number (e.g. +1-415-555-0192, (419) 555-8923). NOT the label word 'Phone' or 'Tel' itself.
   policy:
@@ -361,6 +371,9 @@ entities:
     strategy: redact
     format: '[FAX NUMBER {n}]'
 - id: email_address
+  evidence:
+    authority: pattern
+    validator: email
   display_name: Email Address
   policy:
   - hipaa
@@ -375,6 +388,10 @@ entities:
     strategy: redact
     format: '[EMAIL {n}]'
 - id: ssn
+  evidence:
+    authority: hybrid
+    validator: ssn
+    context: ["ssn", "social security", "soc sec", "ss#"]
   display_name: Social Security Number
   description: Flag only the numeric value in format NNN-NN-NNNN or 9 digits (e.g. 078-05-1120). NOT the label word 'SSN' itself.
   policy:
@@ -394,6 +411,10 @@ entities:
     strategy: redact
     format: '[SSN {n}]'
 - id: medical_record_number
+  evidence:
+    authority: ner
+    validator: mrn
+    context: ["patient", "mrn", "medical record", "chart", "hospital", "clinic", "admission", "admitted", "ehr", "emr"]
   display_name: Medical Record Number (MRN)
   description: 'Flag ONLY the numeric or alphanumeric VALUE that follows keywords: MRN, Medical Record Number, Patient ID. Do NOT tag performance evaluations, employee records, or any non-medical identifiers.
     Example: ''MRN:4829746'' — flag ''4829746'' only.'
@@ -866,6 +887,10 @@ entities:
     strategy: redact
     format: '[SIGNATURE {n}]'
 - id: credit_card_number
+  evidence:
+    authority: pattern
+    validator: luhn
+    context: ["card", "visa", "mastercard", "amex", "discover", "credit", "debit", "pan"]
   display_name: Credit / Debit Card Number (PAN)
   description: 'Primary Account Number (PAN). Example: 4111 1111 1111 1111'
   policy:
@@ -1014,6 +1039,9 @@ entities:
     strategy: redact
     format: '[IIN {n}]'
 - id: bank_account_number
+  evidence:
+    authority: pattern
+    context: ["account", "acct", "a/c", "bank", "checking", "savings", "deposit", "routing", "wire", "ach"]
   display_name: Bank Account Number
   description: 'Detect based on keyword: Bank Account Number, Account Number, Checking Account, Savings Account'
   policy:
@@ -1123,6 +1151,9 @@ entities:
     strategy: redact
     format: '[TERMINAL ID {n}]'
 - id: transaction_id
+  evidence:
+    authority: pattern
+    context: ["transaction", "txn", "payment", "charge", "authorization", "stripe"]
   display_name: Transaction ID
   description: 'Payment transaction identifier. Detect near keyword: Transaction ID, TXN, Transaction No. Example: TXN-20240508-00123'
   policy:
@@ -1397,6 +1428,10 @@ entities:
     strategy: redact
     format: '[ARREST RECORD {n}]'
 - id: case_number
+  evidence:
+    authority: ner
+    validator: case_number
+    context: ["case", "docket", "court", "plaintiff", "defendant", "v.", "vs", "filed", "judge", "hearing"]
   display_name: Case Number
   description: 'Flag only the actual case ID value (e.g. CR-2024-00445, 2026-CR-001) near keywords: Case Number, Case #, Docket. NOT the label ''Case Number'' itself.'
   policy:

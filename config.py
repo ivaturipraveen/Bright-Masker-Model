@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import yaml
 from dotenv import load_dotenv
@@ -19,6 +20,13 @@ class MaskingConfig(BaseModel):
     format: str
 
 
+class EvidencePolicy(BaseModel):
+    authority: Literal["pattern", "ner", "hybrid"] = "pattern"
+    validator: Optional[Literal["email", "luhn", "phone", "ssn", "mrn", "case_number"]] = None
+    context: list[str] = []
+    ner_min_score: Optional[float] = None
+
+
 class EntityConfig(BaseModel):
     id: str
     display_name: str
@@ -33,6 +41,8 @@ class EntityConfig(BaseModel):
     masking: MaskingConfig
     notes: str = ""
     counter_group: Optional[str] = None
+    evidence: Optional[EvidencePolicy] = None
+    gliner_threshold: Optional[float] = None
 
 
 class GlobalConfig(BaseModel):
@@ -66,6 +76,9 @@ class Config:
         self.gliner_threshold        = _f("gliner_threshold", "GLINER_THRESHOLD", 0.35)
         self.gliner_max_chunk_chars  = 1200
         self.gliner_chunk_overlap_chars = 100
+
+        self.ner_thresholds_path     = _s("ner_thresholds_path", "NER_THRESHOLDS_PATH",
+                                          "./ner_thresholds.json")
 
         # ── Pattern layer ───────────────────────────────────────────────────
         self.spacy_model_name   = "en_core_web_lg"
@@ -160,6 +173,18 @@ class AppConfig:
             if active_policies and not set(entity.policy).intersection(active_policies):
                 continue
             entities.append(entity)
+
+        tp = str(self._settings.ner_thresholds_path)
+        labels = {}
+        if tp and Path(tp).exists():
+            with open(tp, encoding="utf-8") as fh:
+                labels = json.load(fh).get("labels", {})
+        for e in entities:
+            cal = labels.get(e.id, {})
+            if e.gliner_threshold is None and "threshold" in cal:
+                e.gliner_threshold = float(cal["threshold"])
+            if e.evidence and e.evidence.ner_min_score is None and "contest" in cal:
+                e.evidence.ner_min_score = float(cal["contest"])
         return entities
 
     @property
@@ -187,3 +212,14 @@ class AppConfig:
         if entity and entity.confidence_threshold is not None:
             return entity.confidence_threshold
         return self._global_config.default_confidence_threshold
+
+    def gliner_threshold_for(self, entity_id: str) -> float:
+        entity = self.entities_by_id.get(entity_id)
+        if entity and entity.gliner_threshold is not None:
+            return entity.gliner_threshold
+        return self._settings.gliner_threshold
+
+    @property
+    def gliner_floor(self) -> float:
+        return min([self._settings.gliner_threshold]
+                   + [e.gliner_threshold for e in self._entities if e.gliner_threshold is not None])

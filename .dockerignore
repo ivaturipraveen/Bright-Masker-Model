@@ -1,0 +1,14 @@
+# Keep secrets, local environments and generated output out of the image.
+.env
+.env.*
+!.env.example
+.venv/
+.git/
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+Testing/validation_results_*
+Testing/ner_thresholds_candidate.json
+test.txt

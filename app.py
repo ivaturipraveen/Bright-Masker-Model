@@ -73,7 +73,8 @@ if _static_dir.exists():
 class MaskRequest(BaseModel):
     text: str
     # Entity ids to mask (see GET /entities). None/omitted = all enabled entities;
-    # an empty list masks nothing.
+    # an empty or all-blank list is treated like None: mask everything (a PII
+    # service must not fail open).
     entity_ids: Optional[list[str]] = None
 
 
@@ -269,31 +270,40 @@ async def list_entities():
 
 
 def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
-    """Append a new entity block to entities_config.yaml."""
+    """Append a new entity block to entities_config.yaml.
+
+    The entities list sits at column 0 (`- id:`) with keys indented by 2.
+    Strings go through json.dumps (valid YAML double-quoted scalars) so quotes,
+    colons and backslashes can't break the file. The result is parsed before
+    anything is written, so a bad request can't leave a config that won't load.
+    """
     config_path = Path(_settings.entities_config_path) if _settings else Path("entities_config.yaml")
     label = req.gliner_label or req.display_name
+    q = json.dumps
 
     lines = [
-        f"\n  - id: {req.id}",
-        f"    display_name: {req.display_name}",
+        f"- id: {req.id}",
+        f"  display_name: {q(req.display_name)}",
     ]
     if req.description:
-        safe_desc = req.description.replace('"', '\\"')
-        lines.append(f'    description: "{safe_desc}"')
-    lines.append(f"    policy: [{', '.join(req.policy)}]")
-    lines.append(f"    enabled: true")
-    lines.append(f"    priority: {req.priority}")
-    lines.append(f"    confidence_threshold: {req.confidence_threshold}")
-    lines.append(f'    gliner_label: "{label}"')
+        lines.append(f"  description: {q(req.description)}")
+    lines.append(f"  policy: [{', '.join(q(p) for p in req.policy)}]")
+    lines.append("  enabled: true")
+    lines.append(f"  priority: {req.priority}")
+    lines.append(f"  confidence_threshold: {req.confidence_threshold}")
+    lines.append(f"  gliner_label: {q(label)}")
     if req.pattern:
-        safe_pat = req.pattern.replace("'", "\\'")
-        lines.append(f"    patterns:")
-        lines.append(f"      - '{safe_pat}'")
-    lines.append(f"    masking:")
-    lines.append(f"      strategy: redact")
-    lines.append(f'      format: "{req.masking_format}"')
+        lines.append("  patterns:")
+        lines.append(f"  - {q(req.pattern)}")
+    lines.append("  masking:")
+    lines.append("    strategy: redact")
+    lines.append(f"    format: {q(req.masking_format)}")
 
-    block = "\n".join(lines) + "\n"
+    existing = config_path.read_text(encoding="utf-8")
+    block = ("" if existing.endswith("\n") else "\n") + "\n".join(lines) + "\n"
+    parsed = yaml.safe_load(existing + block)  # raises on bad yaml, nothing written yet
+    if parsed["entities"][-1].get("id") != req.id:
+        raise ValueError("new entity block was not appended to the entities list")
     with open(config_path, "a", encoding="utf-8") as f:
         f.write(block)
 
@@ -304,7 +314,7 @@ async def _reload_entity_config() -> None:
         return
     await asyncio.to_thread(_app_config.load)
     if _pipeline.ner_layer is not None:
-        await asyncio.to_thread(_pipeline.ner_layer._build_label_groups)
+        await asyncio.to_thread(_pipeline.ner_layer._build_labels)
 
 
 @app.post("/api/entities")
@@ -333,11 +343,13 @@ async def create_entity(req: EntityCreateRequest):
 
 
 def _resolve_entity_selection(request: "MaskRequest") -> Optional[set[str]]:
-    """Turn entity_ids into a set of ids; 400 on any unknown id."""
+    """Turn entity_ids into a set of ids; 400 on any unknown id.
+    None, [] and [""] (Swagger's default) all mean "no selection": mask everything."""
     if request.entity_ids is None:
         return None
-    # Ignore blank values (Swagger's default [""]) instead of failing with 400.
     selected = {i for i in request.entity_ids if i.strip()}
+    if not selected:
+        return None
     unknown = sorted(selected - _app_config.entities_by_id.keys())
     if unknown:
         raise HTTPException(400, f"unknown entity_ids={unknown}; see GET /entities")

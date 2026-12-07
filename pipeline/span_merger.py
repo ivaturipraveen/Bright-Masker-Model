@@ -4,6 +4,7 @@ import re
 
 from config import AppConfig, EntityConfig
 from models.schemas import DetectedSpan
+from pipeline.validators import VALIDATORS
 from utils.logger import get_logger
 
 log = get_logger(__name__)
@@ -69,6 +70,50 @@ _NER_COMMON_WORD_BLOCKLIST = frozenset({
     "file", "entry", "data", "info", "information", "details",
     "name", "type", "category", "code", "key", "token",
 })
+
+
+_CTX_BEFORE, _CTX_AFTER = 50, 20
+
+
+def _ev(cfgs, s):
+    return cfgs[s.entity_id].evidence if s.entity_id in cfgs else None
+
+
+def _ctx_hit(s, words, text):
+    if not words or not text:
+        return False
+    win = text[max(0, s.start - _CTX_BEFORE): s.end + _CTX_AFTER].lower()
+    return any(re.search(r"\b" + re.escape(w.lower()), win) for w in words)
+
+
+def _anchored(s):
+    # regex matched keyword text around the value
+    return s.match_length > (s.end - s.start)
+
+
+def _valid(s, ev):
+    return ev.validator is None or VALIDATORS[ev.validator](s.text)
+
+
+def _pattern_authoritative(o, ev, text):
+    if ev is None:
+        return True
+    evidence = _anchored(o) or _ctx_hit(o, ev.context, text)
+    if ev.authority == "pattern":
+        return evidence or bool(ev.validator and _valid(o, ev))
+    if ev.authority == "hybrid":
+        return _valid(o, ev) and evidence
+    return evidence  # "ner": regex alone is only a hint
+
+
+def _ner_contests(n, ev, text):
+    if ev is None or ev.authority == "pattern":
+        return False
+    if n.confidence < (ev.ner_min_score or 0.0) or not _valid(n, ev):
+        return False
+    if ev.authority == "hybrid":
+        return _ctx_hit(n, ev.context, text)
+    return not ev.context or _ctx_hit(n, ev.context, text)
 
 
 def _is_blocklisted_ner_span(span: DetectedSpan) -> bool:
@@ -248,6 +293,7 @@ class SpanMerger:
         self,
         spans: list[DetectedSpan],
         entity_configs: dict[str, EntityConfig],
+        text: str = "",
     ) -> list[DetectedSpan]:
         sorted_spans = sorted(spans, key=lambda s: s.start)
         result: list[DetectedSpan] = []
@@ -259,7 +305,7 @@ class SpanMerger:
 
             last = result[-1]
             if span.start < last.end:
-                winner = self._pick_winner(last, span, entity_configs)
+                winner = self._pick_winner(last, span, entity_configs, text)
                 loser = span if winner is last else last
                 log.debug("merger_overlap_resolved",
                           winner_entity=winner.entity_id,
@@ -286,6 +332,7 @@ class SpanMerger:
         a: DetectedSpan,
         b: DetectedSpan,
         entity_configs: dict[str, EntityConfig],
+        text: str = "",
     ) -> DetectedSpan:
         # If one span is all letters/spaces (a name) but tagged as a numeric-only entity,
         # that is a false positive — prefer the other span.
@@ -306,6 +353,14 @@ class SpanMerger:
                     and n.entity_id in _NAME_ENTITY_IDS and n.confidence >= 0.9
                     and n.start <= o.start and o.end <= n.end
                     and (n.start, n.end) != (o.start, o.end)):
+                return n
+
+        # Evidence rule: an annotated NER entity may beat a non-authoritative
+        # pattern span of a different entity type.
+        if text and a.entity_id != b.entity_id and {a.source, b.source} == {"pattern", "ner"}:
+            n, o = (a, b) if a.source == "ner" else (b, a)
+            if _ner_contests(n, _ev(entity_configs, n), text) and not _pattern_authoritative(
+                    o, _ev(entity_configs, o), text):
                 return n
 
         # Pattern layer always beats NER/LLM — patterns are precision-crafted
@@ -354,7 +409,7 @@ class SpanMerger:
                  after=len(deduped),
                  removed=len(spans) - len(deduped))
 
-        merged = self._resolve_overlaps(deduped, entity_configs)
+        merged = self._resolve_overlaps(deduped, entity_configs, text)
         log.debug("merger_all_overlap",
                  before=len(deduped),
                  after=len(merged),

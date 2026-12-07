@@ -55,13 +55,13 @@ Content-Type: application/json
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `text` | `string` | ✅ | Plain text to scan. Max 500,000 characters. |
-| `entity_ids` | `string[]` | — | Entity types to mask, by `entity_id` from [GET /entities](#get-entities) (e.g. `"person_name"`). **Omitted or `null`**: every enabled entity is masked. **`[]`**: nothing is masked. |
+| `entity_ids` | `string[]` | — | Entity types to mask, by `entity_id` from [GET /entities](#get-entities) (e.g. `"person_name"`). **Omitted or `null`**: every enabled entity is masked. **`[]` or only blank values (`[""]`)**: treated as no selection, so every enabled entity is masked. |
 
 `entity_ids` rules:
 
 - Only the listed entity types are masked. Everything else in the text is left as-is.
 - An unknown id returns `400` and lists the bad ids. Get valid ids from `GET /entities`.
-- Blank values (`""`) are ignored.
+- Blank values (`""`) are ignored. A list that is empty or has only blank values selects nothing, so everything is masked (the service never fails open).
 
 ```json
 {

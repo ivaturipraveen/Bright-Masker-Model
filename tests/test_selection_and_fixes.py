@@ -48,9 +48,11 @@ def test_selected_ids_are_returned(selection):
     assert selection(entity_ids=["person_name", "email_address"]) == {"person_name", "email_address"}
 
 
-def test_blank_values_are_ignored_and_empty_list_masks_nothing(selection):
-    assert selection(entity_ids=[""]) == set()
-    assert selection(entity_ids=[]) == set()
+def test_empty_or_blank_list_masks_everything(selection):
+    # fail closed: a PII service must not skip masking because of Swagger's [""] default
+    assert selection(entity_ids=[""]) is None
+    assert selection(entity_ids=[]) is None
+    assert selection(entity_ids=["", "person_name"]) == {"person_name"}
 
 
 def test_unknown_id_is_400(selection):

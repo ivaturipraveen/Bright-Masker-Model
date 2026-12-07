@@ -42,7 +42,7 @@ print(r.json())
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `text` | string | Yes | Max 500,000 characters |
-| `entity_ids` | string[] | No | Entity types to mask, ids from `GET /entities`. Omitted = all entities; `[]` = none; unknown id = `400`. See the example in [API_DOCS.md](API_DOCS.md#example-mask-only-selected-entity-types). |
+| `entity_ids` | string[] | No | Entity types to mask, ids from `GET /entities`. Omitted, `[]` or blank = all entities; unknown id = `400`. See the example in [API_DOCS.md](API_DOCS.md#example-mask-only-selected-entity-types). |
 
 To mask only names and emails, send:
 

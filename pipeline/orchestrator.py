@@ -207,7 +207,8 @@ class PiiMaskingPipeline:
         else:
             ner_spans, ner_ms = _ner_result
 
-        ner_spans = await self.ner_layer.rescan_name_lists(preprocessed.text, ner_spans, pattern_spans)
+        ner_spans = await self.ner_layer.rescan_name_lists(
+            preprocessed.text, ner_spans, pattern_spans, entity_ids)
         pattern_spans = _relabel_order_ids(preprocessed.text, pattern_spans, self._config)
         ner_spans = _relabel_order_ids(preprocessed.text, ner_spans, self._config)
         # Split multi-line spans BEFORE the merge: a span broken across lines

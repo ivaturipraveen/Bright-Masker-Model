@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import re
 
 from config import AppConfig
@@ -8,6 +9,14 @@ from models.schemas import DetectedSpan
 from utils.logger import get_logger
 
 log = get_logger(__name__)
+
+
+@functools.lru_cache(maxsize=None)
+def _compiled(pattern_str: str) -> "re.Pattern[str]":
+    # re's own cache holds 512 patterns; the yaml has ~700, so without this every
+    # request recompiled all of them (~70 ms). An invalid pattern raises re.error
+    # (not cached) and is logged by the caller, as before.
+    return re.compile(pattern_str, re.IGNORECASE | re.MULTILINE)
 
 
 class PatternLayer:
@@ -92,7 +101,7 @@ class PatternLayer:
                 continue
             for pattern_str in entity.patterns:
                 try:
-                    for m in re.finditer(pattern_str, text, re.IGNORECASE | re.MULTILINE):
+                    for m in _compiled(pattern_str).finditer(text):
                         if m.lastindex and m.lastindex >= 1:
                             start, end = m.start(1), m.end(1)
                             value = m.group(1)
