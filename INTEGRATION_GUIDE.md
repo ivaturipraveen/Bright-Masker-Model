@@ -42,6 +42,16 @@ print(r.json())
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
 | `text` | string | Yes | Max 500,000 characters |
+| `entity_ids` | string[] | No | Entity types to mask, ids from `GET /entities`. Omitted = all entities; `[]` = none; unknown id = `400`. See the example in [API_DOCS.md](API_DOCS.md#example-mask-only-selected-entity-types). |
+
+To mask only names and emails, send:
+
+```json
+{"text": "Hi, I'm Jane Carter. Email jane.carter@example.com or call 510-555-0142.",
+ "entity_ids": ["person_name", "email_address"]}
+```
+
+Result: `Hi, I'm [PERSON 1]. Email [EMAIL 1] or call 510-555-0142.` The phone number is left unchanged because it wasn't selected.
 
 **cURL**
 ```bash

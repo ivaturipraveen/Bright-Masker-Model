@@ -72,10 +72,9 @@ if _static_dir.exists():
 
 class MaskRequest(BaseModel):
     text: str
-    # None = all enabled entities. A list restricts masking to those entity ids
-    # and/or categories (union). An empty list masks nothing.
+    # Entity ids to mask (see GET /entities). None/omitted = all enabled entities;
+    # an empty list masks nothing.
     entity_ids: Optional[list[str]] = None
-    categories: Optional[list[str]] = None
 
 
 class EntityCreateRequest(BaseModel):
@@ -334,21 +333,14 @@ async def create_entity(req: EntityCreateRequest):
 
 
 def _resolve_entity_selection(request: "MaskRequest") -> Optional[set[str]]:
-    """Turn entity_ids/categories into a set of ids; 400 on anything unknown."""
-    if request.entity_ids is None and request.categories is None:
+    """Turn entity_ids into a set of ids; 400 on any unknown id."""
+    if request.entity_ids is None:
         return None
-    by_id = _app_config.entities_by_id
     # Ignore blank values (Swagger's default [""]) instead of failing with 400.
-    request.entity_ids = None if request.entity_ids is None else [i for i in request.entity_ids if i.strip()]
-    request.categories = None if request.categories is None else [c for c in request.categories if c.strip()]
-    unknown = [i for i in (request.entity_ids or []) if i not in by_id]
-    known_cats = {c for e in by_id.values() for c in e.policy}
-    unknown_cats = [c for c in (request.categories or []) if c not in known_cats]
-    if unknown or unknown_cats:
-        raise HTTPException(400, f"unknown entity_ids={unknown} categories={unknown_cats}")
-    selected = set(request.entity_ids or [])
-    cats = set(request.categories or [])
-    selected |= {i for i, e in by_id.items() if cats & set(e.policy)}
+    selected = {i for i in request.entity_ids if i.strip()}
+    unknown = sorted(selected - _app_config.entities_by_id.keys())
+    if unknown:
+        raise HTTPException(400, f"unknown entity_ids={unknown}; see GET /entities")
     return selected
 
 

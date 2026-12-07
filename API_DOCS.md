@@ -55,12 +55,81 @@ Content-Type: application/json
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `text` | `string` | ✅ | Plain text to scan. Max 500,000 characters. |
+| `entity_ids` | `string[]` | — | Entity types to mask, by `entity_id` from [GET /entities](#get-entities) (e.g. `"person_name"`). **Omitted or `null`**: every enabled entity is masked. **`[]`**: nothing is masked. |
+
+`entity_ids` rules:
+
+- Only the listed entity types are masked. Everything else in the text is left as-is.
+- An unknown id returns `400` and lists the bad ids. Get valid ids from `GET /entities`.
+- Blank values (`""`) are ignored.
 
 ```json
 {
   "text": "Patient Jane Doe, DOB 1985-03-22, SSN 123-45-6789, email jane.doe@email.com. Prescribed Lisinopril 10mg."
 }
 ```
+
+### Example: mask only selected entity types
+
+The client lets its users choose which entity types to mask. Here it sends only names and emails, so the phone number and card number are left unchanged.
+
+```bash
+curl -X POST http://localhost:8001/mask \
+  -H "Content-Type: application/json" \
+  -d '{
+        "text": "Hi, I'\''m Jane Carter. Email jane.carter@example.com or call 510-555-0142. My card 4111 1111 1111 1111 was charged twice.",
+        "entity_ids": ["person_name", "email_address"]
+      }'
+```
+
+Response `200 OK` (real output from the current model):
+
+```json
+{
+  "masked_text": "Hi, I'm [PERSON 1]. Email [EMAIL 1] or call 510-555-0142. My card 4111 1111 1111 1111 was charged twice.",
+  "original_text": "Hi, I'm Jane Carter. Email jane.carter@example.com or call 510-555-0142. My card 4111 1111 1111 1111 was charged twice.",
+  "spans": [
+    {
+      "entity_id": "person_name",
+      "display_name": "Person / Full Name / Alias",
+      "original": "Jane Carter",
+      "masked": "[PERSON 1]",
+      "confidence": 1.0,
+      "source": "ner",
+      "strategy": "redact"
+    },
+    {
+      "entity_id": "email_address",
+      "display_name": "Email Address",
+      "original": "jane.carter@example.com",
+      "masked": "[EMAIL 1]",
+      "confidence": 1.0,
+      "source": "pattern",
+      "strategy": "redact"
+    }
+  ],
+  "stats": { "spans_total": 2, "...": "..." },
+  "response_time_ms": 947.58
+}
+```
+
+The same text **without** `entity_ids` masks everything found:
+
+```text
+Hi, I'm [CARD HOLDER 1]. Email [EMAIL 1] or call [PHONE NUMBER 1]. My card [CARD NUMBER 1] was charged twice.
+```
+
+Selecting only `person_name` gives `[PERSON 1]` for the same name. When every type is allowed, the more specific `card_holder_name` wins because a card number is nearby. Clients that map entity types onto their own categories should map both ids to "person".
+
+An unknown id returns an error:
+
+```json
+// request: {"text": "...", "entity_ids": ["person_name", "passport_id"]}
+// 400 Bad Request
+{ "detail": "unknown entity_ids=['passport_id']; see GET /entities" }
+```
+
+> Speed: detection currently runs for all entity types and unselected ones are dropped before merging, so a smaller selection is not yet faster.
 
 ### Response `200 OK`
 
@@ -176,13 +245,13 @@ Same semantics as `/mask` but streams pipeline progress as **Server-Sent Events 
 
 ### Request
 
-Same as `/mask`:
+Same as `/mask`, including the optional `entity_ids`:
 
 ```
 POST /mask/stream
 Content-Type: application/json
 
-{ "text": "..." }
+{ "text": "...", "entity_ids": ["person_name", "email_address"] }
 ```
 
 ### SSE Event Stream
@@ -378,7 +447,7 @@ Add a new custom entity type at runtime — no server restart required.
 
 | HTTP Status | Meaning |
 |-------------|---------|
-| `400` | Bad request — empty text or invalid field |
+| `400` | Bad request — empty text, invalid field, or unknown id in `entity_ids` |
 | `404` | Path not found |
 | `409` | Conflict — duplicate entity `id` |
 | `413` | Text exceeds 500,000 character limit |

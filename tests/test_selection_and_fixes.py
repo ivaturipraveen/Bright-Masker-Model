@@ -1,6 +1,5 @@
-"""Fast unit tests (no GLiNER / spaCy load) for the per-request entity selection
-and the masking fixes from the 4 Dec 2026 RCA. End-to-end checks with the real
-models live in rca_fix_verify.py."""
+"""Fast unit tests (no GLiNER / spaCy load) for per-request entity selection
+(/mask entity_ids) and the masking fixes from the 11 Nov 2026 test report."""
 import os
 import re
 import sys
@@ -33,7 +32,7 @@ def regex_hits(entity_id, text):
             for m in re.finditer(p, text, re.IGNORECASE | re.MULTILINE)]
 
 
-# ── entity selection (/mask entity_ids, categories) ─────────────────────────
+# ── entity selection (/mask text + entity_ids) ──────────────────────────────
 
 @pytest.fixture
 def selection():
@@ -45,22 +44,43 @@ def test_no_selection_means_all_entities(selection):
     assert selection() is None
 
 
-def test_ids_and_categories_are_a_union(selection):
-    got = selection(entity_ids=["person_name"], categories=["pci_dss"])
-    assert "person_name" in got and "credit_card_number" in got
+def test_selected_ids_are_returned(selection):
+    assert selection(entity_ids=["person_name", "email_address"]) == {"person_name", "email_address"}
 
 
 def test_blank_values_are_ignored_and_empty_list_masks_nothing(selection):
-    assert selection(entity_ids=[""], categories=[""]) == set()
+    assert selection(entity_ids=[""]) == set()
     assert selection(entity_ids=[]) == set()
 
 
-def test_unknown_id_or_category_is_400(selection):
+def test_unknown_id_is_400(selection):
     with pytest.raises(HTTPException) as e:
-        selection(entity_ids=["not_an_entity"])
-    assert e.value.status_code == 400
-    with pytest.raises(HTTPException):
-        selection(categories=["nope"])
+        selection(entity_ids=["person_name", "not_an_entity"])
+    assert e.value.status_code == 400 and "not_an_entity" in e.value.detail
+
+
+def test_mask_endpoint_passes_entity_ids_to_the_pipeline():
+    """HTTP contract without loading models: the pipeline is faked."""
+    from fastapi.testclient import TestClient
+
+    seen = {}
+
+    class FakePipeline:
+        async def process(self, text, entity_ids=None):
+            seen["entity_ids"] = entity_ids
+            raise RuntimeError("stop after capturing the call")
+
+    app_mod._app_config, app_mod._pipeline = CFG, FakePipeline()
+    client = TestClient(app_mod.app, raise_server_exceptions=False)
+    try:
+        client.post("/mask", json={"text": "Email Jane Doe", "entity_ids": ["person_name"]})
+        assert seen["entity_ids"] == {"person_name"}
+        client.post("/mask", json={"text": "Email Jane Doe"})
+        assert seen["entity_ids"] is None
+        r = client.post("/mask", json={"text": "Email Jane Doe", "entity_ids": ["bogus"]})
+        assert r.status_code == 400
+    finally:
+        app_mod._pipeline = None
 
 
 # ── regex fixes (entities_config.yaml) ──────────────────────────────────────
