@@ -1,0 +1,129 @@
+# Fine-tuning dataset recipe "train_v2" for the Bright Masker GLiNER model.
+# Every number, path and policy of the build lives here (CLAUDE.md rule 2). Change a value => new dataset version.
+version: train_v2
+seed: 20261207
+reference_date: 2026-12-07           # "today" for generated dates (dates of birth, clinical dates); keeps a build independent of the day it runs
+base_model: urchade/gliner_large-v2.1   # source of max_len/max_width when the fine-tuned model's config is not on disk
+
+paths:                       # relative to the repo root unless absolute
+  entities_yaml: entities_config.yaml
+  generator_module: train/generate_data.py   # read-only reuse of ENTITY_DEFS value generators and templates
+  nemotron_train: train/data/raw/nemotron_train.parquet                            # Nemotron-PII *train* split (CC BY 4.0); v1 test used the *test* split
+  test_sets:                                                                   # never trained on; used by the contamination guard
+    validation_v1: Testing/validation_v1.jsonl
+    validation_100: Testing/validation_dataset.csv
+  model_config: models/pii_gliner/gliner_config.json                   # max_len / max_width limits are read from here
+  negatives_yaml: train/dataset/negatives.yaml
+  out_dir: train/data/train_v2
+
+quotas:
+  single_per_entity: 600          # one tagged value per row, template-based (existing generators)
+  min_single_fraction: 0.8        # build FAILS if any entity reaches less than this share of its quota (BM-028)
+  multi_entity_docs: 20000        # 2-5 tagged values per row, every value tagged
+  multi_entity_min: 2
+  multi_entity_max: 5
+  long_documents: 8000            # paragraph-length rows (long_doc_parts pieces each)
+  long_doc_parts: [3, 6]
+  disambiguation_per_template: 150
+  value_frame_per_entity: 120     # value-before-label and sentence-embedded forms (value_frames below)
+  nemotron_rows: 12000            # real-looking multi-entity documents, mapped labels only
+  nemotron_min_chars: 120
+  nemotron_max_chars: 1200
+  nemotron_locale: us
+
+negatives:                        # share of the FINAL dataset that is negative is checked, not assumed
+  keyword_without_value_per_entity: 60
+  composed_sentences: 20000     # pure negatives: 1..compose_max vocabulary/number/common-noun fragments per row
+  compose_max: 3
+  mixed_pii_with_keyword: 12000 # rows with real values plus a keyword-only mention (positives, counted separately)
+  include_legacy_hard_negatives: true
+  min_fraction: 0.15
+  max_fraction: 0.30
+
+dev:
+  template_holdout_fraction: 0.15   # share of each entity's templates held out entirely (dev measures unseen phrasing)
+  nemotron_holdout_fraction: 0.05   # share of source documents held out
+  min_dev_rows: 2000
+  single_per_entity_dev: 25         # dev rows per entity, drawn only from the held-out templates
+
+guard:                            # contamination guard against test_sets (BM-027)
+  ngram: 6
+  max_shared_ngrams: 2            # a row sharing more than this many n-grams with any test row is dropped
+  min_value_chars: 8              # exact PII values of this length or more found in a test set drop the row
+  max_dropped_fraction: 0.02      # build FAILS if the guard drops more than this share (means a generator copies test data)
+
+value_frames:                     # placed around a tagged value; {name} = entity display name, {value} = the value
+  - "{value} is the {name} on file."
+  - "The {name} is {value}."
+  - "{name}: {value}"
+  - "{name} - {value}, as confirmed by the customer."
+  - "Please confirm that {value} is the correct {name}."
+  - "We have {value} recorded as the {name}; contact us if that is wrong."
+  - "Updated {name} to {value} (previously blank)."
+  - "On the form, {name} reads {value}."
+  - "Ref: {value} ({name})"
+  - "Customer wrote: \"my {name} is {value}\" and asked for a callback."
+  - "Entry #4: {name} = {value}; entry #5 pending."
+  - "Verified {name} {value}, thanks."
+
+absent_values:                    # keyword present, value absent: the keyword alone must NOT be tagged
+  - "not provided"
+  - "N/A"
+  - "withheld"
+  - "pending"
+  - "unknown"
+  - "to be collected later"
+  - "on request only"
+  - "left blank"
+  - "see attachment"
+  - "none"
+
+# Nemotron label -> primary entity id of our 105 (training needs one label). Policy file for BM-010 (label policy).
+nemotron_label_map:
+  first_name: person_name
+  last_name: person_name
+  street_address: street_address
+  city: city_name
+  state: us_state
+  postcode: zipcode
+  date_of_birth: date_of_birth
+  phone_number: phone_number
+  fax_number: fax_number
+  email: email_address
+  ssn: ssn
+  medical_record_number: medical_record_number
+  health_plan_beneficiary_number: health_plan_beneficiary_number
+  license_plate: license_plate
+  device_identifier: device_identifier
+  ipv4: ip_address
+  ipv6: ip_address
+  mac_address: device_identifier
+  company_name: organization_name
+  credit_debit_card: credit_card_number
+  cvv: card_service_code
+  pin: card_pin
+  account_number: bank_account_number
+  bank_routing_number: bank_routing_number
+  swift_bic: swift_bic_code
+  password: password
+  user_name: username
+  http_cookie: cookie_session_token
+  api_key: cookie_session_token
+  employee_id: employee_id
+  tax_id: tax_id_number
+  coordinate: precise_geolocation
+  race_ethnicity: race
+  religious_belief: religion
+# Nemotron labels that are not in our 105 and clearly not PII for this product: left untagged inside kept rows.
+nemotron_untagged_ok: [time, country, occupation, education_level, employment_status, language]
+# Any other unmapped label (date, url, county, customer_id, gender, age, ...) is ambiguous: the whole row is dropped, never guessed.
+nemotron_merge_adjacent_names: true   # "first last" separated by one space becomes one person_name span
+
+# multi-entity rows are built by joining single-entity template renderings
+doc_joiners: [". ", " | ", "\n", "; ", " ", ", ", " -- "]
+doc_prefixes: ["", "", "Note: ", "Call summary - ", "Please review the following. ", "Intake form\n", "Email from customer:\n", "FYI: "]
+neg_joiners: [" ", " ", "\n"]
+
+# Entities whose values are mostly wider than the model's max_width once split like at inference (BM-032). They are exempt
+# from the per-entity floor; rows that fit are kept, wider rows are dropped and counted in the manifest. Review before training.
+width_limited_entities: [url_with_pii]

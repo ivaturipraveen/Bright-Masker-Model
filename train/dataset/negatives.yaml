@@ -1,0 +1,101 @@
+# Hard-negative vocabulary for train_v2 (BM-025). Sentences built from these contain NO PII value and nothing is tagged.
+# Entity display names from entities_config.yaml are added to `terms` automatically; the list below adds abbreviations
+# and general PII vocabulary a user may type when talking ABOUT data rather than giving data.
+# Written from general knowledge of the vocabulary, not copied from any test row.
+
+terms:
+  - SSN
+  - Social Security number
+  - CVV
+  - CVC
+  - PIN
+  - IBAN
+  - SWIFT code
+  - BIC
+  - routing number
+  - account number
+  - MAC address
+  - IP address
+  - API key
+  - API token
+  - DEA number
+  - NPI
+  - MRN
+  - NCIC
+  - DMV
+  - FBI number
+  - Interpol
+  - VIN
+  - DOB
+  - date of birth
+  - zip code
+  - postal code
+  - license plate
+  - driver's license
+  - passport number
+  - policy number
+  - member ID
+  - claim number
+  - case number
+  - card number
+  - expiration date
+  - cardholder
+  - policyholder
+  - account holder
+  - username
+  - password
+  - session cookie
+  - device ID
+  - employee ID
+  - student ID
+  - tax ID
+  - EIN
+  - HIPAA
+  - PHI
+  - PII
+  - GDPR
+  - PCI DSS
+
+term_frames:
+  - "The {term} field is required before you can submit the form."
+  - "Never share your {term} over email or chat."
+  - "What is a {term} and why do we collect it?"
+  - "Please enter your {term} in the box below."
+  - "A {term} is a type of sensitive information."
+  - "Our policy explains how a {term} is stored and protected."
+  - "The {term} column was removed from the export."
+  - "If you forgot your {term}, use the reset link."
+  - "Staff must not write a {term} on paper."
+  - "This page describes the {term} format."
+  - "Is the {term} optional for this request?"
+  - "Mask the {term} before the report is shared."
+  - "The auditor asked how the {term} is encrypted."
+  - "Section 4 covers the {term}."
+  - "We do not ask for a {term} by phone."
+  - "Update the {term} label in the settings screen."
+
+shapes:                      # number-like strings that are not PII; frames take {shape}
+  - {kind: digits, n: 5, frames: ["The report lists {shape} units shipped this quarter.", "We processed {shape} rows overnight.", "Total clicks: {shape}."]}
+  - {kind: digits, n: 9, frames: ["The file is {shape} bytes.", "Population estimate: {shape}.", "Elapsed time was {shape} microseconds."]}
+  - {kind: digits, n: 6, frames: ["Build number {shape} passed all checks.", "Line {shape} of the log is empty.", "Reached {shape} subscribers."]}
+  - {kind: digits, n: 4, frames: ["Room {shape} is on the second floor.", "Chapter {shape} was removed from the draft.", "Port {shape} is open."]}
+  - {kind: semver, frames: ["Upgrade to version {shape} to fix the bug.", "The library {shape} was released yesterday."]}
+  - {kind: percent, frames: ["Conversion improved by {shape} last month.", "Battery is at {shape}."]}
+  - {kind: year, frames: ["The company was founded in {shape}.", "Copyright {shape} all rights reserved."]}
+  - {kind: http_status, frames: ["The server returned status {shape}.", "Error {shape} appears in the logs."]}
+  - {kind: hex_color, frames: ["The header color is {shape}.", "Set the border to {shape}."]}
+  - {kind: sku, frames: ["SKU {shape} is out of stock.", "Add item {shape} to the catalog page."]}
+  - {kind: measurement, frames: ["The beam is {shape} long.", "The package weighs {shape}."]}
+
+common_nouns:                # generic words that look like entity types but name no specific entity
+  organization: ["the company", "the bank", "the hospital", "the insurer", "the court", "the university", "the hotel", "the agency", "the firm", "the department", "the school", "the clinic"]
+  place: ["the city", "the state", "the county", "the country", "the neighborhood", "downtown", "the airport", "the office"]
+  person: ["the patient", "the customer", "the employee", "the applicant", "the manager", "the doctor", "the officer", "the account holder", "the caller", "the tenant"]
+common_noun_frames:
+  - "{noun} will contact you within two business days."
+  - "Please send the form to {noun} by Friday."
+  - "We were told {noun} would review the request."
+  - "Ask {noun} about the schedule."
+  - "A representative of {noun} confirmed receipt."
+  - "The meeting was moved because {noun} was closed."
+  - "Details were shared with {noun} last week."

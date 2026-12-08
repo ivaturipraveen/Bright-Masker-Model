@@ -20,6 +20,7 @@ import argparse
 import json
 import random
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -275,8 +276,20 @@ def _card_exp() -> str:
     year = random.choice([yy, yy, yyyy])
     return f"{mm}{sep}{year}"
 
+# "Today" for the relative dates below. train/dataset/build_dataset.py sets it from its config so that a build does not depend on the
+# calendar day (BM-036); the default keeps the old behaviour for direct use of this script.
+REFERENCE_DATE: date = date.today()
+
+
+def _years_before(ref: date, years: int) -> date:
+    try:
+        return ref.replace(year=ref.year - years)
+    except ValueError:                      # 29 February
+        return ref.replace(year=ref.year - years, day=28)
+
+
 def _date_mmddyyyy() -> str:
-    d = fake.date_of_birth(minimum_age=1, maximum_age=90)
+    d = fake.date_between_dates(date_start=_years_before(REFERENCE_DATE, 91), date_end=_years_before(REFERENCE_DATE, 1))  # ages 1 to 90
     fmt = random.choice([
         "%m/%d/%Y",   # 05/21/2026
         "%m-%d-%Y",   # 05-21-2026
@@ -308,7 +321,7 @@ def _date_mmddyyyy() -> str:
     return result
 
 def _date_clinical() -> str:
-    d = fake.date_between(start_date="-5y", end_date="today")
+    d = fake.date_between_dates(date_start=_years_before(REFERENCE_DATE, 5), date_end=REFERENCE_DATE)
     fmt = random.choice([
         "%m/%d/%Y",   # 05/21/2026
         "%m-%d-%Y",   # 05-21-2026

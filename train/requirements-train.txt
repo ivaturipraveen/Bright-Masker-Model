@@ -6,3 +6,4 @@ faker>=24.0
 gliner>=0.2
 transformers>=4.40
 accelerate>=0.26.0
+pyarrow>=14.0        # reads the Nemotron-PII parquet in train/build_dataset.py

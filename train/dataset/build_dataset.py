@@ -1,0 +1,558 @@
+"""Build the GLiNER fine-tuning dataset `train_v2` (recipe: train/dataset/config.yaml, negatives: train/dataset/negatives.yaml).
+    python train/dataset/fetch_nemotron.py                                # once: Nemotron-PII train split (public, CC BY 4.0)
+    python train/dataset/build_dataset.py [--config PATH] [--out DIR] [--set a.b=value ...]
+    python train/dataset/build_dataset.py --verify train/data/train_v2    # check files against manifest.json
+Output (immutable per version; a new recipe is a new version dir; train/data/ is git-ignored): train.jsonl / dev.jsonl (character offsets, entity ids),
+train_gliner.json / dev_gliner.json (token format the trainer reads), manifest.json (hashes, counts, failures, repo state).
+Writes only under paths.out_dir; reads the masker repo, never changes it."""
+from __future__ import annotations
+
+import argparse
+import ast
+import copy
+import csv
+import hashlib
+import importlib.util
+import json
+import random
+import subprocess
+import sys
+from collections import Counter
+from datetime import date
+from pathlib import Path
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dataset_core import Guard, SpanAlignmentError, render, to_gliner  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]          # repo root; every path in the config is relative to it
+
+
+class BuildError(RuntimeError):
+    """A quality gate of the recipe failed; no dataset is published."""
+
+
+def _deep_update(base: dict, over: dict) -> dict:
+    for k, v in over.items():
+        base[k] = _deep_update(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return base
+
+
+def load_config(path: Path, overrides: dict | None = None) -> dict:
+    cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    return _deep_update(cfg, copy.deepcopy(overrides or {}))
+
+
+def _p(cfg: dict, key: str) -> Path:
+    p = Path(cfg["paths"][key])
+    return p if p.is_absolute() else ROOT / p
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _model_limits(cfg: dict) -> tuple[int, int, str]:
+    """max_len / max_width of the model being trained. The fine-tuned weights are git-ignored, so on a fresh pod the
+    local gliner_config.json does not exist: fall back to the base model's config (the same limits, they come from its architecture)."""
+    local = _p(cfg, "model_config")
+    if local.exists():
+        c, src = json.loads(local.read_text(encoding="utf-8")), str(local.relative_to(ROOT) if local.is_relative_to(ROOT) else local)
+    else:
+        from huggingface_hub import hf_hub_download
+        c, src = json.loads(Path(hf_hub_download(cfg["base_model"], "gliner_config.json")).read_text(encoding="utf-8")), f"hf:{cfg['base_model']}"
+    return c["max_len"], c["max_width"], src
+
+
+def _short(display: str) -> str:
+    for sep in ("/", "("):
+        display = display.split(sep)[0]
+    return display.strip().lower()
+
+
+class Recorder:
+    """Collects rows, counts every failure by source (nothing is skipped silently, BM-028)."""
+
+    def __init__(self, guard: Guard, label_of: dict[str, str], max_len: int, max_width: int):
+        self.rows: list[dict] = []
+        self.guard, self.label_of = guard, label_of
+        self.max_len, self.max_width = max_len, max_width       # limits of the model being trained (its gliner_config.json)
+        self.limits_source = ""
+        self.fail: Counter = Counter()
+        self.guard_drops: Counter = Counter()
+        self.seen: set[str] = set()
+
+    def add(self, source: str, group: str, split: str, text: str, spans: list[tuple[int, int, str]], key: str = "") -> bool:
+        """spans carry entity ids; converted to gliner labels when the gliner record is written."""
+        try:
+            g = to_gliner(text, [(s, e, i) for s, e, i in spans])       # alignment gate (ids as stand-in labels)
+        except SpanAlignmentError:
+            self.fail[f"{source}:misaligned:{key}"] += 1
+            return False
+        if len(g["tokenized_text"]) > self.max_len:                     # GLiNER would truncate and could cut a tagged span
+            self.fail[f"{source}:too_long"] += 1
+            return False
+        wide = [i for a, b, i in g["ner"] if b - a + 1 > self.max_width]   # a span wider than max_width cannot be predicted
+        if wide:
+            self.fail[f"{source}:wider_than_max_width:{wide[0]}"] += 1
+            return False
+        why = self.guard.reason(text, [text[s:e] for s, e, _ in spans])
+        if why:
+            self.guard_drops[f"{source}:{why.split(' ')[0]}"] += 1
+            return False
+        if text in self.seen:
+            self.fail[f"{source}:duplicate"] += 1
+            return False
+        self.seen.add(text)
+        self.rows.append({"id": f"{source}-{len(self.rows):07d}", "source": source, "group": group, "split": split,
+                          "text": text, "spans": [[s, e, i] for s, e, i in sorted(spans)]})
+        return True
+
+
+def _split_items(items: list, frac: float, rng: random.Random) -> tuple[list, list]:
+    """Hold out whole items (templates, frames) for dev: at least one, never all."""
+    order = items[:]
+    rng.shuffle(order)
+    n_dev = min(len(order) - 1, max(1, round(len(order) * frac))) if len(order) > 1 else 0
+    return order[n_dev:], order[:n_dev]
+
+
+def _gen_shape(kind: str, rng: random.Random, n: int = 0) -> str:
+    if kind == "digits":
+        return str(rng.randint(10 ** (n - 1), 10 ** n - 1))
+    if kind == "semver":
+        return f"{rng.randint(0, 9)}.{rng.randint(0, 20)}.{rng.randint(0, 40)}"
+    if kind == "percent":
+        return f"{rng.randint(1, 99)}%"
+    if kind == "year":
+        return str(rng.randint(1950, 2030))
+    if kind == "http_status":
+        return str(rng.choice([200, 301, 400, 401, 403, 404, 429, 500, 502, 503]))
+    if kind == "hex_color":
+        return "#" + "".join(rng.choices("0123456789abcdef", k=6))
+    if kind == "sku":
+        return "".join(rng.choices("ABCDEFGHJKLMNPQRSTUVWXYZ", k=2)) + f"-{rng.randint(1000, 99999)}"
+    if kind == "measurement":
+        return f"{rng.randint(2, 900)} {rng.choice(['cm', 'mm', 'kg', 'lb', 'ft', 'm'])}"
+    raise BuildError(f"unknown shape kind {kind!r} in negatives.yaml")
+
+
+def _fill(n: int, factor: int, attempt) -> int:
+    """Call attempt() until it succeeded n times or n * factor tries were used (a generator may fail on rare draws)."""
+    done = tries = 0
+    while done < n and tries < n * factor:
+        tries += 1
+        if attempt():
+            done += 1
+    return done
+
+
+def _dev_n(n: int, floor: int = 20) -> int:
+    return max(floor, n // 20)               # dev gets about 5% of a train quota, at least `floor`
+
+
+class _Build:
+    """One dataset build. Each method adds the rows of one source; the call order in run() fixes the order in which the
+    random generator is consumed, so the output is deterministic (tested by byte-identical rebuilds)."""
+
+    def __init__(self, cfg: dict):
+        self.cfg, self.q, self.nq = cfg, cfg["quotas"], cfg["negatives"]
+        self.rng = random.Random(cfg["seed"])
+        random.seed(cfg["seed"])             # the existing value generators draw from the global `random` and Faker
+        ents = yaml.safe_load(_p(cfg, "entities_yaml").read_text(encoding="utf-8"))["entities"]
+        self.label_of = {e["id"]: e["gliner_label"] for e in ents if e.get("enabled", True)}
+        self.display = {e["id"]: _short(e.get("display_name") or e["id"]) for e in ents}
+        self.neg_cfg = yaml.safe_load(_p(cfg, "negatives_yaml").read_text(encoding="utf-8"))
+        spec = importlib.util.spec_from_file_location("legacy_generate_data", _p(cfg, "generator_module"))
+        self.gd = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.gd)
+        self.gd.fake.seed_instance(cfg["seed"])
+        self.gd.REFERENCE_DATE = cfg["reference_date"]        # generated dates are relative to this, never to the build day
+        self.defs = {k: v for k, v in self.gd.ENTITY_DEFS.items() if k in self.label_of}
+        missing = sorted(set(self.label_of) - set(self.defs))
+        if missing:
+            raise BuildError(f"entities without a generator: {missing}")
+        guard = Guard(_load_tests(cfg), cfg["guard"]["ngram"], cfg["guard"]["max_shared_ngrams"], cfg["guard"]["min_value_chars"])
+        max_len, max_width, limits_source = _model_limits(cfg)
+        self.rec = Recorder(guard, self.label_of, max_len, max_width)
+        self.rec.limits_source = limits_source
+        self.gen_fail: Counter = Counter()
+        self.dev_frac = cfg["dev"]["template_holdout_fraction"]
+        self.exempt = set(cfg["width_limited_entities"])
+        self.tmpl_split: dict[str, tuple[list, list]] = {}
+        self.eids = sorted(self.defs)
+
+    def value_of(self, eid: str) -> str | None:
+        try:
+            v = self.defs[eid]["generator"]()
+        except Exception as exc:             # a generator may legitimately raise on rare draws; it is counted and quota-checked
+            self.gen_fail[f"{eid}:{type(exc).__name__}"] += 1
+            return None
+        if not isinstance(v, str) or not v or v != v.strip():
+            self.gen_fail[f"{eid}:bad_value"] += 1
+            return None
+        return v
+
+    def _templates(self, eid: str, split: str) -> list:
+        return self.tmpl_split[eid][0 if split == "train" else 1]
+
+    # 1. single-entity template rows (existing generators and templates)
+    def single(self) -> None:
+        q, dev_n = self.q, self.cfg["dev"]["single_per_entity_dev"]
+        for eid, d in self.defs.items():
+            self.tmpl_split[eid] = _split_items(list(range(len(d["templates"]))), self.dev_frac, self.rng)
+            for split, quota in (("train", q["single_per_entity"]), ("dev", dev_n)):
+                ids = self._templates(eid, split)
+
+                def attempt() -> bool:
+                    v = self.value_of(eid)
+                    if v is None:
+                        return False
+                    t = self.rng.choice(ids)
+                    try:
+                        text, spans = render(d["templates"][t], value=(v, eid))
+                    except (KeyError, IndexError, ValueError):
+                        self.gen_fail[f"{eid}:template_{t}"] += 1
+                        return False
+                    return bool(spans) and self.rec.add("single", f"{eid}:t{t}", split, text, spans, eid)
+
+                done = _fill(quota, 4, attempt)
+                if split == "train" and eid not in self.exempt and done < quota * q["min_single_fraction"]:
+                    raise BuildError(f"entity {eid} reached only {done}/{quota} single rows; fix its generator or templates")
+
+    # 2. value-before-label / embedded frames (config, not copied from any test set)
+    def frames(self) -> None:
+        frames = self.cfg["value_frames"]
+        tr, dev = _split_items(list(range(len(frames))), self.dev_frac, self.rng)
+        for eid in self.defs:
+            for split, ids, n in (("train", tr, self.q["value_frame_per_entity"]), ("dev", dev, 3)):
+                def attempt() -> bool:
+                    v = self.value_of(eid)
+                    if v is None:
+                        return False
+                    f = self.rng.choice(ids)
+                    text, spans = render(frames[f], value=(v, eid), name=(self.display[eid], None))
+                    return self.rec.add("frame", f"frame:{f}", split, text, spans, eid)
+                _fill(n, 4, attempt)
+
+    # negative fragments: sentences about PII vocabulary with no value (pure negatives and the negative half of mixed rows)
+    def negative_vocabulary(self) -> None:
+        n = self.neg_cfg
+        self.terms = sorted(set(n["terms"]) | {self.display[e] for e in self.defs})
+        self.nouns = [x for g in n["common_nouns"].values() for x in g]
+        self.frame_sets = {"term": n["term_frames"], "noun": n["common_noun_frames"],
+                           "shape": [(sh, f) for sh in n["shapes"] for f in sh["frames"]]}
+        self.frame_split = {k: _split_items(list(range(len(v))), self.dev_frac, self.rng) for k, v in self.frame_sets.items()}
+        rng = self.rng
+        self.makers = {"term": lambda f: f.format(term=rng.choice(self.terms)),
+                       "noun": lambda f: f.format(noun=rng.choice(self.nouns)),
+                       "shape": lambda sf: sf[1].format(shape=_gen_shape(sf[0]["kind"], rng, sf[0].get("n", 0)))}
+
+    def neg_fragment(self, split: str) -> tuple[str, str]:
+        kind = self.rng.choice(sorted(self.makers))
+        i = self.rng.choice(self.frame_split[kind][0 if split == "train" else 1])
+        return self.makers[kind](self.frame_sets[kind][i]), f"neg_{kind}:{i}"
+
+    def make_multi(self, split: str, k_lo: int, k_hi: int):
+        """k tagged template renderings joined into one text; every value in it is tagged. None if a generator failed."""
+        parts = []
+        for eid in self.rng.sample(self.eids, self.rng.randint(k_lo, k_hi)):
+            v, ids = self.value_of(eid), self._templates(eid, split)
+            if v is None or not ids:
+                return None
+            parts.append((eid, v, self.rng.choice(ids)))
+        sep, pre = self.rng.choice(self.cfg["doc_joiners"]), self.rng.choice(self.cfg["doc_prefixes"])
+        text, off, spans = pre, len(pre), []
+        for n_part, (eid, v, t) in enumerate(parts):
+            frag, sp = render(self.defs[eid]["templates"][t], value=(v, eid))
+            if n_part:
+                text, off = text + sep, off + len(sep)
+            spans += [(s + off, e + off, i) for s, e, i in sp]
+            text, off = text + frag, off + len(frag)
+        return (text, spans) if spans else None
+
+    # 3. multi-entity rows
+    def multi(self) -> None:
+        q = self.q
+        for split, n in (("train", q["multi_entity_docs"]), ("dev", max(1, q["multi_entity_docs"] // 20))):
+            def attempt() -> bool:
+                row = self.make_multi(split, q["multi_entity_min"], q["multi_entity_max"])
+                return bool(row) and self.rec.add("multi", "multi:" + split, split, row[0], row[1], "multi")
+            _fill(n, 4, attempt)
+
+    # mixed rows: real values AND a keyword-only mention in one text (the contrast the model gets wrong)
+    def mixed(self) -> None:
+        n_train = self.nq["mixed_pii_with_keyword"]
+        for split, n in (("train", n_train), ("dev", _dev_n(n_train))):
+            def attempt() -> bool:
+                row = self.make_multi(split, 1, 3)
+                if not row:
+                    return False
+                frag, _ = self.neg_fragment(split)
+                text, spans = row
+                if self.rng.random() < 0.5:
+                    shift = len(frag) + 1
+                    text, spans = frag + " " + text, [(s + shift, e + shift, i) for s, e, i in spans]
+                else:
+                    text = text + " " + frag
+                return self.rec.add("mixed", "mixed:" + split, split, text, spans, "mixed")
+            _fill(n, 4, attempt)
+
+    # long documents: tagged pieces and keyword-only sentences in one paragraph-sized text
+    def long_documents(self) -> None:
+        n_train = self.q["long_documents"]
+        for split, n in (("train", n_train), ("dev", _dev_n(n_train))):
+            def attempt() -> bool:
+                text, spans = "", []
+                for _ in range(self.rng.randint(*self.q["long_doc_parts"])):
+                    sep = self.rng.choice(self.cfg["neg_joiners"]) if text else ""
+                    if self.rng.random() < 0.3:
+                        text += sep + self.neg_fragment(split)[0]
+                        continue
+                    row = self.make_multi(split, 1, 3)
+                    if row:
+                        off = len(text) + len(sep)
+                        text += sep + row[0]
+                        spans += [(a + off, b + off, i) for a, b, i in row[1]]
+                return bool(spans) and self.rec.add("longdoc", "longdoc:" + split, split, text, spans, "longdoc")
+            _fill(n, 4, attempt)
+
+    # 4. confusable pairs (existing DISAMBIGUATION_TEMPLATES, rendered with exact offsets)
+    def disambiguation(self) -> None:
+        templates = self.gd.DISAMBIGUATION_TEMPLATES
+        tr, dev = _split_items(list(range(len(templates))), self.dev_frac, self.rng)
+        for split, ids, n in (("train", tr, self.q["disambiguation_per_template"]), ("dev", dev, 10)):
+            for t in ids:
+                item = templates[t]
+                if any(eid not in self.label_of for _, eid, _ in item["entities"]):
+                    self.gen_fail[f"disamb_{t}:unknown_entity"] += 1
+                    continue
+
+                def attempt() -> bool:
+                    try:
+                        vals = {key: (gen(), eid) for key, eid, gen in item["entities"]}
+                        text, spans = render(item["text_template"], **vals)
+                    except Exception as exc:
+                        self.gen_fail[f"disamb_{t}:{type(exc).__name__}"] += 1
+                        return False
+                    return self.rec.add("disamb", f"disamb:{t}", split, text, spans, str(t))
+                _fill(n, 4, attempt)
+
+    # 5. hard negatives: no PII value, nothing tagged
+    def negatives(self) -> None:
+        nq, rec = self.nq, self.rec
+        if nq["include_legacy_hard_negatives"]:
+            for i, sent in enumerate(self.gd.HARD_NEGATIVES):
+                rec.add("neg_legacy", f"neg_legacy:{i % 20}", "dev" if i % 10 == 0 else "train", sent, [], "legacy")
+        for eid, d in self.defs.items():                         # keyword present, value absent
+            for split, n in (("train", nq["keyword_without_value_per_entity"]), ("dev", 3)):
+                ids = self._templates(eid, split)
+
+                def attempt() -> bool:
+                    t = self.rng.choice(ids)
+                    try:
+                        text, _ = render(d["templates"][t], value=(self.rng.choice(self.cfg["absent_values"]), None))
+                    except (KeyError, IndexError, ValueError):
+                        return False
+                    return rec.add("neg_keyword", f"{eid}:t{t}", split, text, [], eid)
+                _fill(n, 4, attempt)
+        for split, n in (("train", nq["composed_sentences"]), ("dev", _dev_n(nq["composed_sentences"]))):
+            def attempt() -> bool:
+                frs = [self.neg_fragment(split) for _ in range(self.rng.randint(1, nq["compose_max"]))]
+                text = self.rng.choice(self.cfg["neg_joiners"]).join(t for t, _ in frs)
+                return rec.add("neg_composed", frs[0][1], split, text, [], "composed")
+            _fill(n, 6, attempt)
+
+    def run(self) -> tuple[Recorder, Counter, dict]:
+        self.single()
+        self.frames()
+        self.negative_vocabulary()
+        self.multi()
+        self.mixed()
+        self.long_documents()
+        self.disambiguation()
+        self.negatives()
+        nem_stats = _nemotron(self.cfg, self.rec, self.rng)       # 6. Nemotron-PII train split, mapped labels only
+        return self.rec, self.gen_fail, nem_stats
+
+
+def build(cfg: dict, out_dir: Path | None = None) -> dict:
+    b = _Build(cfg)
+    rec, gen_fail, nem_stats = b.run()
+    return _publish(cfg, rec, gen_fail, nem_stats, b.label_of, out_dir)
+
+
+def _load_tests(cfg: dict):
+    tests = []
+    for line in _p_abs(cfg, "validation_v1").read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        tests.append((r["id"], r["text"], [s["text"] for s in r["spans"]]))
+    with open(_p_abs(cfg, "validation_100"), encoding="utf-8", newline="") as f:
+        for r in csv.DictReader(f):
+            tests.append((r["Example ID"], r["Original Query"], []))
+    return tests
+
+
+def _p_abs(cfg: dict, name: str) -> Path:
+    p = Path(cfg["paths"]["test_sets"][name])
+    return p if p.is_absolute() else ROOT / p
+
+
+def _nemotron(cfg: dict, rec: Recorder, rng: random.Random) -> dict:
+    q, mp = cfg["quotas"], cfg["nemotron_label_map"]
+    ok_untagged, merge = set(cfg["nemotron_untagged_ok"]), cfg["nemotron_merge_adjacent_names"]
+    path = _p(cfg, "nemotron_train")
+    blockers: Counter = Counter()
+    cands = []
+    for r in _read_nemotron(path):
+        if r["locale"] != q["nemotron_locale"] or not q["nemotron_min_chars"] <= len(r["text"]) <= q["nemotron_max_chars"]:
+            continue
+        sp = ast.literal_eval(r["spans"]) if isinstance(r["spans"], str) else r["spans"]
+        bad = {d["label"] for d in sp if d["label"] not in mp and d["label"] not in ok_untagged}
+        if bad:
+            blockers.update(bad)
+            continue
+        cands.append((r["uid"], r["text"], sp))
+    eligible = len(cands)
+    cands.sort(key=lambda c: c[0])
+    rng.shuffle(cands)
+    kept = 0
+    hold = cfg["dev"]["nemotron_holdout_fraction"]
+    for uid, text, sp in cands:
+        if kept >= q["nemotron_rows"]:
+            break
+        spans = _nemotron_spans(text, sp, mp, merge)
+        if spans and rec.add("nemotron", "nemotron:" + uid, "dev" if int(hashlib.sha256(uid.encode()).hexdigest(), 16) % 1000 < hold * 1000 else "train",
+                             text, spans, "nemotron"):
+            kept += 1
+    return {"eligible_rows": eligible, "kept_rows": kept, "dropped_for_unmapped_label": dict(blockers.most_common(15))}
+
+
+def _read_nemotron(path: Path):
+    """Yield dict rows with uid, locale, text, spans from the Nemotron-PII parquet (needs pyarrow) or a jsonl copy of it."""
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+        pf = pq.ParquetFile(path)
+        for batch in pf.iter_batches(batch_size=2000, columns=["uid", "locale", "text", "spans"]):
+            yield from batch.to_pylist()
+    else:
+        for line in path.open(encoding="utf-8"):
+            yield json.loads(line)
+
+
+def _nemotron_spans(text: str, sp: list[dict], mp: dict, merge: bool) -> list[tuple[int, int, str]]:
+    out: list[list] = []
+    for d in sorted(sp, key=lambda d: d["start"]):
+        if d["label"] not in mp:
+            continue                                   # allowed-untagged label
+        s, e, eid = d["start"], d["end"], mp[d["label"]]
+        if merge and out and eid == "person_name" and out[-1][2] == "person_name" and text[out[-1][1]:s] == " ":
+            out[-1][1] = e
+        else:
+            out.append([s, e, eid])
+    return [(s, e, i) for s, e, i in out if text[s:e] == text[s:e].strip() and e > s]
+
+
+def _git(repo: Path, *a: str) -> str:
+    try:
+        return subprocess.check_output(["git", "-C", str(repo), *a], text=True, stderr=subprocess.DEVNULL).strip()
+    except Exception:
+        return "unknown"
+
+
+def _publish(cfg, rec: Recorder, gen_fail: Counter, nem_stats: dict, label_of: dict, out_dir: Path | None) -> dict:
+    rows = rec.rows
+    total_drops = sum(rec.guard_drops.values())
+    attempted = len(rows) + total_drops
+    if attempted and total_drops / attempted > cfg["guard"]["max_dropped_fraction"]:
+        raise BuildError(f"contamination guard dropped {total_drops}/{attempted} rows ({dict(rec.guard_drops)}): a generator copies test data")
+    train = [r for r in rows if r["split"] == "train"]
+    dev = [r for r in rows if r["split"] == "dev"]
+    if len(dev) < cfg["dev"]["min_dev_rows"]:
+        raise BuildError(f"dev set too small: {len(dev)} < {cfg['dev']['min_dev_rows']}")
+    neg = sum(1 for r in train if not r["spans"]) / len(train)
+    nq = cfg["negatives"]
+    if not nq["min_fraction"] <= neg <= nq["max_fraction"]:
+        raise BuildError(f"negative share {neg:.3f} outside [{nq['min_fraction']}, {nq['max_fraction']}]")
+    per_label = Counter(i for r in train for _, _, i in r["spans"])
+    floor = cfg["quotas"]["single_per_entity"] * cfg["quotas"]["min_single_fraction"]
+    short = sorted(e for e in label_of if per_label[e] < floor and e not in set(cfg["width_limited_entities"]))
+    if short:
+        raise BuildError(f"entities below {floor:.0f} tagged train rows: {short}")
+    # group leakage between train and dev would make dev a memory test (BM-026)
+    leak = {r["group"] for r in train} & {r["group"] for r in dev}
+    leak = {g for g in leak if not g.startswith(("multi:", "mixed:", "longdoc:", "neg_legacy:", "nemotron:"))}
+    if leak:
+        raise BuildError(f"groups present in both train and dev: {sorted(leak)[:5]}")
+
+    out = out_dir or _p(cfg, "out_dir")
+    if out.exists() and any(out.iterdir()):
+        raise BuildError(f"{out} is not empty: datasets are immutable, bump `version` and out_dir for a new recipe")
+    out.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(cfg["seed"] + 1)
+    files = {}
+    for name, part in (("train", train), ("dev", dev)):
+        rng.shuffle(part)
+        (out / f"{name}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in part), encoding="utf-8")
+        gl = [to_gliner(r["text"], [(s, e, label_of[i]) for s, e, i in r["spans"]]) for r in part]
+        (out / f"{name}_gliner.json").write_text(json.dumps(gl, ensure_ascii=False), encoding="utf-8")
+        files[f"{name}.jsonl"], files[f"{name}_gliner.json"] = _sha(out / f"{name}.jsonl"), _sha(out / f"{name}_gliner.json")
+    repo = _p(cfg, "entities_yaml").parent
+    manifest = {
+        "version": cfg["version"], "built_on": date.today().isoformat(), "reference_date": cfg["reference_date"].isoformat(), "seed": cfg["seed"],
+        "rows": {"train": len(train), "dev": len(dev)},
+        "rows_by_source": {s: {sp: sum(1 for r in rows if r["source"] == s and r["split"] == sp) for sp in ("train", "dev")}
+                           for s in sorted({r["source"] for r in rows})},
+        "negative_share_train": round(neg, 4),
+        "tagged_spans_train": sum(len(r["spans"]) for r in train),
+        "train_rows_per_entity_min_median_max": [min(per_label.values()), sorted(per_label.values())[len(per_label) // 2], max(per_label.values())],
+        "entities_covered": len(per_label), "entities_expected": len(label_of),
+        "width_limited_entities_train_rows": {e: per_label[e] for e in cfg["width_limited_entities"]},
+        "nemotron": nem_stats,
+        "failures": {"generator_and_template": dict(gen_fail.most_common()), "recorder": dict(rec.fail.most_common())},
+        "guard_drops": dict(rec.guard_drops), "guard_test_sets": {k: str(v) for k, v in cfg["paths"]["test_sets"].items()},
+        "file_sha256": files,
+        "inputs_sha256": {"config": hashlib.sha256(json.dumps(cfg, sort_keys=True, default=str).encode()).hexdigest(),
+                          "entities_config.yaml": _sha(_p(cfg, "entities_yaml")), "generate_data.py": _sha(_p(cfg, "generator_module")),
+                          "negatives.yaml": _sha(_p(cfg, "negatives_yaml")), "nemotron_train": _sha(_p(cfg, "nemotron_train"))},
+        "masker_repo": {"commit": _git(repo, "rev-parse", "HEAD"), "branch": _git(repo, "branch", "--show-current"),
+                        "dirty_files": _git(repo, "status", "--short").splitlines()},
+        "tokenizer": "gliner WordsSplitter('whitespace'), same as inference",
+        "model_limits": {"max_len": rec.max_len, "max_width": rec.max_width, "source": rec.limits_source},
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+def verify_dataset(d: Path) -> list[str]:
+    """Names of files in a dataset directory whose SHA-256 differs from manifest.json (empty = intact)."""
+    manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+    return [n for n, sha in manifest["file_sha256"].items() if not (d / n).exists() or _sha(d / n) != sha]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--config", type=Path, default=ROOT / "train/dataset/config.yaml")
+    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--set", action="append", default=[], metavar="a.b=value", help="override a config value (yaml syntax), e.g. paths.nemotron_train=/data/n.parquet")
+    ap.add_argument("--verify", type=Path, default=None, help="only check a built dataset directory against its manifest.json")
+    a = ap.parse_args()
+    if a.verify:
+        bad = verify_dataset(a.verify)
+        print("dataset OK: files match manifest.json" if not bad else f"MISMATCH: {bad}")
+        raise SystemExit(1 if bad else 0)
+    over: dict = {}
+    for item in a.set:
+        key, _, val = item.partition("=")
+        node = over
+        *parents, leaf = key.split(".")
+        for k in parents:
+            node = node.setdefault(k, {})
+        node[leaf] = yaml.safe_load(val)
+    m = build(load_config(a.config, over), a.out)
+    print(json.dumps({k: m[k] for k in ("version", "rows", "rows_by_source", "negative_share_train", "entities_covered", "guard_drops")}, indent=2))
+
+
+if __name__ == "__main__":
+    main()

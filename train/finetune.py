@@ -22,6 +22,7 @@ import logging
 import math
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -137,13 +138,25 @@ def _detect_device() -> tuple[str, dict]:
     return "cpu", CPU_PROFILE
 
 
-def load_data(path: Path, seed: int) -> tuple[list[dict], list[dict]]:
+def load_data(path: Path, seed: int, dev_path: Path | None = None) -> tuple[list[dict], list[dict]]:
+    """Without dev_path: random 90/10 split of one file (original behaviour). With dev_path: train = whole `path`,
+    dev = whole `dev_path`, used as given (e.g. train/dataset/build_dataset.py output, whose dev set holds out whole templates)."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
+    if dev_path is not None:
+        with open(dev_path, encoding="utf-8") as f:
+            return data, json.load(f)
     random.seed(seed)
     random.shuffle(data)
     split = int(len(data) * 0.9)
     return data[:split], data[split:]
+
+
+def copy_data_manifest(data_path: Path, out_dir: Path) -> None:
+    """Keep the dataset manifest next to the model so a model can be traced to its exact training data."""
+    manifest = Path(data_path).parent / "manifest.json"
+    if manifest.exists():
+        shutil.copy(manifest, Path(out_dir) / "training_data_manifest.json")
 
 
 def _fmt_time(seconds: float) -> str:
@@ -159,6 +172,7 @@ def run_training(
     device: str,
     profile: dict,
     seed: int,
+    dev_data: Path | None = None,
 ) -> None:
     try:
         from gliner import GLiNER
@@ -171,7 +185,7 @@ def run_training(
 
     # ── Load data ────────────────────────────────────────────────────────────
     print(f"\nLoading training data from {data_path}…")
-    train_data, val_data = load_data(data_path, seed)
+    train_data, val_data = load_data(data_path, seed, dev_data)
     print(f"  Train : {len(train_data):,} examples")
     print(f"  Val   : {len(val_data):,} examples")
 
@@ -283,6 +297,7 @@ def run_training(
 
     # ── Save final model ─────────────────────────────────────────────────────
     model.save_pretrained(str(out_dir))
+    copy_data_manifest(data_path, out_dir)
     print(f"Model saved to: {out_dir}")
 
     # ── Write training summary ────────────────────────────────────────────────
@@ -322,6 +337,8 @@ def main() -> None:
     )
     parser.add_argument("--data",       type=Path, default=DEFAULT_DATA,
                         help="Training data JSON (output of generate_data.py)")
+    parser.add_argument("--dev-data",   type=Path, default=None,
+                        help="Separate dev JSON (e.g. dev_gliner.json from build_dataset.py); default: random 90/10 split of --data")
     parser.add_argument("--base-model", default=DEFAULT_BASE,
                         help="Base GLiNER HuggingFace model to fine-tune")
     parser.add_argument("--out",        type=Path, default=DEFAULT_OUT,
@@ -378,6 +395,7 @@ def main() -> None:
         device=args.device,
         profile=profile,
         seed=args.seed,
+        dev_data=args.dev_data,
     )
 
 
