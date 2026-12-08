@@ -149,6 +149,10 @@ _PERSON_NAME_STRUCTURED_ID_RE = re.compile(
 _LABEL_AFTER_ID_RE = re.compile(r"\s+(?:id|number|no\.?)\b[:#]?\s*(\S+)?", re.IGNORECASE)
 
 
+def _is_alpha_only(text: str) -> bool:
+    return all(c.isalpha() or c in " .-'" for c in text)
+
+
 class SpanMerger:
     def merge(
         self,
@@ -184,6 +188,19 @@ class SpanMerger:
     ) -> list[DetectedSpan]:
         result: list[DetectedSpan] = []
         for span in spans:
+            # Regex/Presidio spans can carry edge whitespace ("+1 2347879997 "), which would be
+            # masked away with the value. Trim it; match_length shrinks by the same amount so an
+            # unanchored span does not suddenly look keyword-anchored.
+            stripped = span.text.strip()
+            if not stripped:
+                continue
+            if len(stripped) != len(span.text):
+                lead = len(span.text) - len(span.text.lstrip())
+                trim = len(span.text) - len(stripped)
+                span = span.model_copy(update={
+                    "text": stripped, "start": span.start + lead,
+                    "end": span.start + lead + len(stripped),
+                    "match_length": max(span.match_length - trim, 0)})
             # Common-English-word kill switch — any NER span whose value is a
             # generic English word ("Bank", "state", "Transaction", etc.) is
             # rejected regardless of entity_id. Defence-in-depth alongside
@@ -233,7 +250,7 @@ class SpanMerger:
             # Record/ID entities must not be pure alphabetic text (person names).
             # GLiNER tags names in context sentences as record types.
             if span.source == "ner" and span.entity_id in _ALPHA_REJECT_ENTITY_IDS:
-                if all(c.isalpha() or c in " .'-" for c in span.text):
+                if _is_alpha_only(span.text):
                     log.debug("span_rejected_alpha_only_record_id",
                               entity_id=span.entity_id, text=span.text)
                     continue
@@ -336,12 +353,9 @@ class SpanMerger:
     ) -> DetectedSpan:
         # If one span is all letters/spaces (a name) but tagged as a numeric-only entity,
         # that is a false positive — prefer the other span.
-        def is_alpha_only(text: str) -> bool:
-            return all(c.isalpha() or c in " .-'" for c in text)
-
-        if a.entity_id in self._NUMERIC_ENTITY_IDS and is_alpha_only(a.text):
+        if a.entity_id in self._NUMERIC_ENTITY_IDS and _is_alpha_only(a.text):
             return b
-        if b.entity_id in self._NUMERIC_ENTITY_IDS and is_alpha_only(b.text):
+        if b.entity_id in self._NUMERIC_ENTITY_IDS and _is_alpha_only(b.text):
             return a
 
         # Exception to "pattern beats NER": a confident GLiNER name that fully

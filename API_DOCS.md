@@ -421,7 +421,7 @@ Add a new custom entity type at runtime — no server restart required.
 | `priority` | `int` | | 1 (highest) to 10. Resolves overlapping spans. Default `5` |
 | `confidence_threshold` | `float` | | Override global threshold (0.0–1.0). Default `0.55` |
 | `masking_format` | `string` | | Token template. `{n}` = sequential counter. Default `[ENTITY {n}]` |
-| `pattern` | `string` | | Optional regex. Capturing group = the PII value. |
+| `pattern` | `string` | | Optional regex, matched case-insensitively. Capturing group = the PII value. An invalid regex is rejected with `400`. |
 
 ### Response `200 OK`
 
@@ -437,9 +437,13 @@ Add a new custom entity type at runtime — no server restart required.
 
 | Status | Reason |
 |--------|--------|
-| `400` | `id` format invalid or `display_name` empty |
+| `400` | `id` format invalid, `display_name` empty, or `pattern` is not a valid regex |
 | `409` | Entity with that `id` already exists |
 | `503` | Pipeline not yet initialized |
+
+### Overlaps with built-in entities
+
+A new entity competes with the built-in ones when several match the same text. The merger prefers the **wider match** first, and only then `priority`. A bare pattern such as `PRJ-\d{4}` loses to built-in entities that also match `PRJ-1234` (for example `state_id_number`), even at priority `1`. Anchor the pattern with the keyword that always surrounds the value so its match is wider, for example `(?:Project\s+code|Ref)\s*:?\s*(PRJ-\d{4})`. The capturing group is still the only part that is masked.
 
 ---
 

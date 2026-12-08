@@ -9,6 +9,7 @@ from typing import Optional
 import structlog
 
 from config import AppConfig
+from exceptions import LayerFailureError
 from models.schemas import DetectedSpan, PipelineOutput, ProcessingStats
 from pipeline.masking_engine import MaskingEngine
 from pipeline.ner_layer import NerLayer
@@ -195,17 +196,14 @@ class PiiMaskingPipeline:
             _timed_pattern(), _timed_ner(), return_exceptions=True
         )
 
-        if isinstance(_pat_result, BaseException):
-            log.warning("pattern_layer_failed", error=str(_pat_result)[:200])
-            pattern_spans, pattern_ms = [], 0.0
-        else:
-            pattern_spans, pattern_ms = _pat_result
-
-        if isinstance(_ner_result, BaseException):
-            log.warning("ner_layer_failed", error=str(_ner_result)[:200])
-            ner_spans, ner_ms = [], 0.0
-        else:
-            ner_spans, ner_ms = _ner_result
+        # Fail safe (BM-039): a layer that errored found nothing, which is not the same as
+        # "no PII"; returning its text as masked would leak. Raise; the API answers 503.
+        for name, res in (("pattern", _pat_result), ("ner", _ner_result)):
+            if isinstance(res, BaseException):
+                log.error(f"{name}_layer_failed", error=str(res)[:200])
+                raise LayerFailureError(f"{name} layer failed: {type(res).__name__}") from res
+        pattern_spans, pattern_ms = _pat_result
+        ner_spans, ner_ms = _ner_result
 
         ner_spans = await self.ner_layer.rescan_name_lists(
             preprocessed.text, ner_spans, pattern_spans, entity_ids)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Optional
 
 
 # ── Encoding & character normalization ────────────────────────────────────────
@@ -120,7 +119,7 @@ def strip_markdown(text: str) -> str:
 
 def detect_language(text: str) -> str:
     try:
-        from langdetect import detect, LangDetectException
+        from langdetect import detect
         return detect(text)
     except Exception:
         return "en"

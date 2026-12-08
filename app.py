@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from config import AppConfig, Config
+from exceptions import LayerFailureError
 from pipeline.orchestrator import PiiMaskingPipeline
 from utils.logger import configure_logging, get_logger
 
@@ -329,6 +330,14 @@ async def create_entity(req: EntityCreateRequest):
     if not req.display_name.strip():
         raise HTTPException(400, "display_name is required")
 
+    if req.pattern:
+        # Same flags the pattern layer uses; reject now instead of saving a pattern
+        # that logs custom_pattern_error on every /mask call and never matches.
+        try:
+            re.compile(req.pattern, re.IGNORECASE | re.MULTILINE)
+        except re.error as exc:
+            raise HTTPException(400, f"invalid regex pattern: {exc}")
+
     try:
         await asyncio.to_thread(_append_entity_to_yaml, req)
         await _reload_entity_config()
@@ -403,7 +412,11 @@ async def mask_text(request: MaskRequest):
 
     selected = _resolve_entity_selection(request)
     t0 = time.perf_counter()
-    result = await _pipeline.process(request.text, entity_ids=selected)
+    try:
+        result = await _pipeline.process(request.text, entity_ids=selected)
+    except LayerFailureError as exc:
+        # Never return text as masked when a detection layer failed (BM-039).
+        raise HTTPException(503, f"masking unavailable: {exc}") from exc
     return _build_mask_response(result, _app_config, (time.perf_counter() - t0) * 1000)
 
 
@@ -512,13 +525,17 @@ async def mask_text_stream(request: MaskRequest):
 
     async def generate():
         t0 = time.perf_counter()
-        asyncio.create_task(_run())
-
-        while True:
-            event = await queue.get()
-            if event is None:
-                break
-            yield f"data: {json.dumps(event)}\n\n"
+        task = asyncio.create_task(_run())
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                yield f"data: {json.dumps(event)}\n\n"
+        finally:
+            # Client left (or we finished): do not keep masking for nobody (BM-040).
+            if not task.done():
+                task.cancel()
 
         if error_holder:
             yield f"data: {json.dumps({'type': 'error', 'message': str(error_holder[0])})}\n\n"

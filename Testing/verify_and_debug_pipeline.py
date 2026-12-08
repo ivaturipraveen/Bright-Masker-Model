@@ -25,10 +25,10 @@ except ImportError:
 TESTING_DIR = Path(__file__).resolve().parent
 DATASET_FILE = TESTING_DIR / "validation_dataset.csv"
 
-API_BASE_URL = os.getenv(
-    "MASK_API_BASE_URL",
-    "https://36owxpb34jb9et-8000.proxy.runpod.net",
-).rstrip("/")
+# No default: this script must never call a live server by accident (BM-018).
+API_BASE_URL = os.getenv("MASK_API_BASE_URL", "").rstrip("/")
+if not API_BASE_URL:
+    raise SystemExit("Set MASK_API_BASE_URL to the masker to test, e.g. http://127.0.0.1:8000")
 MASK_URL = f"{API_BASE_URL}/mask"
 API_TIMEOUT_SEC = int(os.getenv("MASK_API_TIMEOUT_SEC", "120"))
 OPENAI_MODEL = os.getenv("OPENAI_VALIDATION_MODEL", "gpt-4o-mini")

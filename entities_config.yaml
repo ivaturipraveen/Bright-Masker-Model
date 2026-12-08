@@ -428,7 +428,7 @@ entities:
   - (?:MRN|Medical\s+Record\s+(?:Number|No))\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
   - Patient\s+ID\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
   - (?:Visit\s+ID|Lab(?:oratory)?\s+Sample\s+ID|Specimen\s+ID|Radiology\s+Study\s+ID|Radiology\s+Report\s+ID|Radiology\s+Image\s+ID|Blood\s+Test\s+ID|CT\s+Scan\s+File\s+ID|Electronic\s+Prescription\s+ID|Prescription\s+Number|Laboratory\s+Accession\s+Number|Hospital\s+Record\s+Number|Clinical\s+Record\s+ID|Electronic\s+Health\s+Record\s+ID|Patient\s+Record\s+Number|Healthcare\s+Record\s+ID|Medical\s+File\s+Number|Treatment\s+Record\s+Number|Inpatient\s+Record\s+ID|Outpatient\s+Record\s+Number|Patient\s+Chart\s+Number|Medical\s+History\s+Record\s+ID|Doctor\s+Record\s+Number|Care\s+Management\s+Record\s+ID|Clinical\s+Documentation\s+Number|Health\s+Information\s+Record\s+Number|Patient\s+Visit\s+Record\s+ID)\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
-  - \b(VIS|LAB|SMP|RAD|BLD|IMG|HRN|EHR|EMR|RX|CT|DRN|CMR|CDN|HIR|PVR|HCR|CRI|MFN|TRN|IPR|OPR|PCN|MHR|PMR)-[A-Za-z0-9\-]{4,20}\b
+  - \b(?:VIS|LAB|SMP|RAD|BLD|IMG|HRN|EHR|EMR|RX|CT|DRN|CMR|CDN|HIR|PVR|HCR|CRI|MFN|TRN|IPR|OPR|PCN|MHR|PMR)-[A-Za-z0-9\-]{4,20}\b
   - \bLAB-ACCN-[A-Za-z0-9\-]{4,20}\b
   - (?:PATIENT\s+RECORD[-\s]?ID|HOSPITAL\s+RECORD\s+NO|EMR#?|EHR[-\s]?ID|CLINICAL\s+RECORD#?|MEDICAL\s+RECORD#?|HEALTHCARE\s+RECORD#?|TREATMENT\s+RECORD#?|INPATIENT\s+RECORD#?|OUTPATIENT\s+RECORD#?|PATIENT\s+CHART#?|MEDICAL\s+HISTORY\s+RECORD#?)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{3,20})
   - \b(?:HCR|HCM|MED|MCD|HCB)-[A-Za-z0-9\-]{4,20}\b
@@ -452,7 +452,7 @@ entities:
   - Group\s+(?:Number|No|ID)\s*[:#=]?\s*(?:is\s+)?([A-Za-z0-9\-]{4,20})
   - Subscriber\s+(?:ID|Number|No)\s*[:#=]?\s*(?:is\s+)?([A-Za-z0-9\-]{4,20})
   - (?:Medicare\s+Number|Medicaid\s+ID|Beneficiary\s+Registration\s+Number)\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
-  - \b(MED|MCD|BRN|HPB|HPN|MBN|PBID|IBN|HCB|SBN|GHB|HSB|IEB|PBA|HAB|FHB)-[A-Za-z0-9\-]{4,20}\b
+  - \b(?:MED|MCD|BRN|HPB|HPN|MBN|PBID|IBN|HCB|SBN|GHB|HSB|IEB|PBA|HAB|FHB)-[A-Za-z0-9\-]{4,20}\b
   - \b([1-9][AC-HJ-NP-RT-Y][AC-HJ-NP-RT-Y0-9]\d[AC-HJ-NP-RT-Y][AC-HJ-NP-RT-Y0-9]\d[AC-HJ-NP-RT-Y]{2}\d{2})\b
   - (?:HICN|Medicare)\s*(?:Number|No|#|ID)?\s*[:#]?\s*(\d{9}[A-Z]{1,2})\b
   - (?:Patient\s+Beneficiary|Insured\s+Beneficiary|Healthcare\s+Beneficiary|Plan\s+Beneficiary|Beneficiary\s+Enrollment)\s+(?:Number|ID|No|#)\s*[:#]?\s*([A-Za-z0-9\-]{4,20})

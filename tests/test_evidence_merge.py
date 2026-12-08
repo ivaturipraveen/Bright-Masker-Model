@@ -1,5 +1,4 @@
 """Unit tests for evidence-based span merging and per-label GLiNER thresholds."""
-import asyncio
 import json
 import os
 import sys

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from config import AppConfig
-from exceptions import MaskingError
+from config import PLACEHOLDER_ENCRYPTION_KEY
+from exceptions import ConfigValidationError, MaskingError
 from models.schemas import DetectedSpan, MaskedSpan, MaskingStrategy
 from strategies.masking_strategies import (
     build_token_map,
@@ -21,6 +22,11 @@ class MaskingEngine:
         self._config = config
         self._cache: dict[str, str] = {}
         self._type_counters: dict[str, int] = {}
+        if config.encryption_key == PLACEHOLDER_ENCRYPTION_KEY and any(
+                e.masking.strategy == MaskingStrategy.ENCRYPT for e in config.entities):
+            raise ConfigValidationError(
+                "an entity uses the 'encrypt' strategy but ENCRYPTION_KEY is unset or still the "
+                "public placeholder; set ENCRYPTION_KEY to a random secret")
         self._encryption_key = config.encryption_key.encode()
 
         from faker import Faker

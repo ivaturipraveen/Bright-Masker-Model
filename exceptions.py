@@ -12,3 +12,7 @@ class LayerInitError(PiiMaskerError):
 
 class MaskingError(PiiMaskerError):
     pass
+
+
+class LayerFailureError(PiiMaskerError):
+    """A detection layer failed at request time. The text must not be returned as if it were masked."""

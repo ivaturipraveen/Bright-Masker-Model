@@ -12,3 +12,6 @@ __pycache__/
 Testing/validation_results_*
 Testing/ner_thresholds_candidate.json
 test.txt
+
+# Generated training data (large, rebuilt by train/build_dataset.py)
+train/data/

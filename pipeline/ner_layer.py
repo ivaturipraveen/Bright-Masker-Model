@@ -8,14 +8,13 @@ from pathlib import Path
 from typing import Any
 
 from config import AppConfig
-from exceptions import LayerInitError
+from exceptions import ConfigValidationError, LayerFailureError, LayerInitError
 from models.schemas import DetectedSpan
 from utils.logger import get_logger
 from utils.text_utils import chunk_text
 
 log = get_logger(__name__)
 
-_MAX_PARALLEL_NER_CHUNKS = 4
 
 # 3+ capitalised 2–3 word names separated by commas or newline bullets.
 _NAME_LIST_RE = re.compile(
@@ -105,6 +104,17 @@ class NerLayer:
         self._label_groups: list[list[str]] = []  # CPU/MPS: parallel groups
         self._flat_labels: list[str] = []          # CUDA: single flat call
         self._pool: ThreadPoolExecutor | None = None
+        # One cap for every request that uses this layer (BM-040); a per-request cap would
+        # let N simultaneous requests run N x cap GLiNER calls.
+        self._sem: asyncio.Semaphore | None = None
+        self._sem_loop: asyncio.AbstractEventLoop | None = None
+
+    def _semaphore(self) -> asyncio.Semaphore:
+        # A semaphore belongs to one event loop; process_sync() starts a new loop per call.
+        loop = asyncio.get_running_loop()
+        if self._sem is None or self._sem_loop is not loop:
+            self._sem, self._sem_loop = asyncio.Semaphore(self._config.ner_max_concurrency), loop
+        return self._sem
 
     def _build_labels(self) -> None:
         label_map = self._config.gliner_label_to_entity_id
@@ -149,13 +159,14 @@ class NerLayer:
             model_path = Path(fine_tuned)
             if not model_path.is_absolute():
                 model_path = Path(__file__).parent.parent / fine_tuned
-            if model_path.exists():
-                self._model_name = str(model_path)
-                log.info("gliner_loading_finetuned", path=self._model_name, device=self._device)
-            else:
-                log.warning("fine_tuned_not_found", path=str(model_path),
-                            fallback=self._config.gliner_model_name)
-                self._model_name = self._config.gliner_model_name
+            if not model_path.exists():
+                # BM-012: no silent fallback to the base model; an empty FINE_TUNED_MODEL_PATH
+                # is the explicit way to ask for it.
+                raise ConfigValidationError(
+                    f"FINE_TUNED_MODEL_PATH points to {model_path}, which does not exist. "
+                    "Provide the weights, or set FINE_TUNED_MODEL_PATH= (empty) to use the base model.")
+            self._model_name = str(model_path)
+            log.info("gliner_loading_finetuned", path=self._model_name, device=self._device)
         else:
             self._model_name = self._config.gliner_model_name
 
@@ -337,8 +348,8 @@ class NerLayer:
             return await asyncio.to_thread(
                 self._rescan_name_lists, text, ner_spans, pattern_spans, entity_ids)
         except Exception as exc:
-            log.warning("ner_name_list_rescan_failed", error=str(exc))
-            return ner_spans
+            log.error("ner_name_list_rescan_failed", error=str(exc))
+            raise LayerFailureError("NER name-list rescan failed") from exc
 
     async def analyze(self, text: str) -> list[DetectedSpan]:
         if self._model is None:
@@ -350,15 +361,16 @@ class NerLayer:
             overlap_chars=self._config.gliner_chunk_overlap_chars,
         )
 
-        semaphore = asyncio.Semaphore(_MAX_PARALLEL_NER_CHUNKS)
+        sem = self._semaphore()
 
         async def _run_chunk(idx: int, chunk_str: str, off: int) -> list[DetectedSpan]:
-            async with semaphore:
+            async with sem:
                 try:
                     return await asyncio.to_thread(self._predict_chunk, chunk_str, off)
                 except Exception as exc:
-                    log.warning("ner_chunk_failed", chunk=idx + 1, error=str(exc))
-                    return []
+                    # A chunk with no detections would leave its PII unmasked (BM-039).
+                    log.error("ner_chunk_failed", chunk=idx + 1, error=str(exc))
+                    raise LayerFailureError(f"NER chunk {idx + 1} failed") from exc
 
         chunk_results = await asyncio.gather(*[
             _run_chunk(i, ct, off) for i, (ct, off) in enumerate(chunks)

@@ -140,3 +140,27 @@ def test_reload_calls_the_label_builder_that_exists():
         app_mod._pipeline = None
     assert calls == ["load", "labels"]
     assert hasattr(NerLayer, "_build_labels") and not hasattr(NerLayer, "_build_label_groups")
+
+
+def _post(client, **kw):
+    body = dict(id="project_code", display_name="Project Code", masking_format="[PROJECT {n}]")
+    return client.post("/api/entities", json={**body, **kw})
+
+
+def test_endpoint_rejects_an_invalid_regex_and_leaves_the_file_alone(temp_yaml, monkeypatch):
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(app_mod, "_app_config", CFG)
+    monkeypatch.setattr(app_mod, "_pipeline", None)
+    before = temp_yaml.read_text(encoding="utf-8")
+    r = _post(TestClient(app_mod.app), pattern="(unclosed")
+    assert r.status_code == 400 and "invalid regex" in r.json()["detail"]
+    assert temp_yaml.read_text(encoding="utf-8") == before
+
+
+def test_endpoint_accepts_a_valid_regex(temp_yaml, monkeypatch):
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(app_mod, "_app_config", CFG)
+    monkeypatch.setattr(app_mod, "_pipeline", None)
+    r = _post(TestClient(app_mod.app), pattern=r"PRJ-\d{4}")
+    assert r.status_code == 200 and r.json()["status"] == "created"
+    assert "project_code" in AppConfig(settings=Config(entities_config_path=temp_yaml)).entities_by_id

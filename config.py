@@ -14,6 +14,9 @@ from models.schemas import MaskingStrategy
 
 load_dotenv()
 
+# Shipped in .env.example; encrypt-masked values would be guessable if it is ever used as a real key.
+PLACEHOLDER_ENCRYPTION_KEY = "change-this-to-a-random-secret-key-in-production"
+
 
 class MaskingConfig(BaseModel):
     strategy: MaskingStrategy
@@ -74,15 +77,17 @@ class Config:
         self.gliner_model_name       = "urchade/gliner_large-v2.1"
         self.fine_tuned_model_path   = _s("fine_tuned_model_path", "FINE_TUNED_MODEL_PATH", "")
         self.gliner_threshold        = _f("gliner_threshold", "GLINER_THRESHOLD", 0.35)
-        self.gliner_max_chunk_chars  = 1200
-        self.gliner_chunk_overlap_chars = 100
+        self.gliner_max_chunk_chars  = _i("gliner_max_chunk_chars", "GLINER_MAX_CHUNK_CHARS", 1200)
+        self.gliner_chunk_overlap_chars = _i("gliner_chunk_overlap_chars", "GLINER_CHUNK_OVERLAP_CHARS", 100)
+        # Max GLiNER chunk calls running at once across ALL requests (BM-040).
+        self.ner_max_concurrency     = _i("ner_max_concurrency", "NER_MAX_CONCURRENCY", 4)
 
         self.ner_thresholds_path     = _s("ner_thresholds_path", "NER_THRESHOLDS_PATH",
                                           "./ner_thresholds.json")
 
         # ── Pattern layer ───────────────────────────────────────────────────
         self.spacy_model_name   = "en_core_web_lg"
-        self.presidio_min_score = 0.6
+        self.presidio_min_score = _f("presidio_min_score", "PRESIDIO_MIN_SCORE", 0.6)
         self.presidio_nlp_engine = "spacy"
         self.presidio_language  = "en"
 
@@ -92,15 +97,14 @@ class Config:
         )
 
         # ── Masking ─────────────────────────────────────────────────────────
-        self.faker_seed      = 42
-        self.encryption_key  = _s("encryption_key", "ENCRYPTION_KEY",
-                                  "change-this-to-a-random-secret-key-in-production")
+        self.faker_seed      = _i("faker_seed", "FAKER_SEED", 42)
+        self.encryption_key  = _s("encryption_key", "ENCRYPTION_KEY", PLACEHOLDER_ENCRYPTION_KEY)
 
         # ── Server ──────────────────────────────────────────────────────────
         self.log_level            = _s("log_level", "LOG_LEVEL", "INFO")
         self.log_format           = "json"
-        self.max_text_chars       = 500_000
-        self.batch_max_concurrency = 4
+        self.max_text_chars       = _i("max_text_chars", "MAX_TEXT_CHARS", 500_000)
+        self.batch_max_concurrency = _i("batch_max_concurrency", "BATCH_MAX_CONCURRENCY", 4)
         self.warmup_text          = "Warm-up: John Smith, john@example.com, (555) 010-0100."
 
         # ── Bright Shield remote (optional — leave BRIGHT_SHIELD_BASE_URL empty for local-only) ──
