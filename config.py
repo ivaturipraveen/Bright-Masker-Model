@@ -89,6 +89,11 @@ class Config:
         self.spacy_model_name   = "en_core_web_lg"
         self.presidio_min_score = _f("presidio_min_score", "PRESIDIO_MIN_SCORE", 0.6)
         self.presidio_nlp_engine = "spacy"
+        # Presidio recognizers whose result comes from an NLP model (not a pattern or checksum): their
+        # spans are source="ner", so they compete with GLiNER on confidence instead of beating it as "pattern".
+        self.presidio_model_recognizers = frozenset(
+            n.strip() for n in _s("presidio_model_recognizers", "PRESIDIO_MODEL_RECOGNIZERS",
+                                  "SpacyRecognizer,StanzaRecognizer,TransformersRecognizer").split(",") if n.strip())
         self.presidio_language  = "en"
 
         # ── Entity config ───────────────────────────────────────────────────

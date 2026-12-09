@@ -297,6 +297,7 @@ class NerLayer:
                 # equals the value width. Keyword-anchored pattern
                 # matches will outrank these via the merger tiebreaker.
                 match_length=ent["end"] - ent["start"],
+                detector="gliner",
             ))
 
         return spans
@@ -336,7 +337,7 @@ class NerLayer:
                         text=it.group(), start=st, end=en, entity_id="person_name",
                         display_name=cfg.display_name,
                         confidence=float(max(r["score"] for r in hits)),
-                        source="ner", match_length=en - st,
+                        source="ner", match_length=en - st, detector="gliner",
                     ))
         return out
 

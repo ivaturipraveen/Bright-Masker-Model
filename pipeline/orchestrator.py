@@ -67,16 +67,7 @@ def _trim_multiline_spans(
             trimmed = span.text[:nl].rstrip()
             if len(trimmed) < 2:
                 continue
-            result.append(DetectedSpan(
-                text=trimmed,
-                start=span.start,
-                end=span.start + len(trimmed),
-                entity_id=span.entity_id,
-                display_name=span.display_name,
-                confidence=span.confidence,
-                source=span.source,
-                match_length=span.match_length,
-            ))
+            result.append(span.model_copy(update={"text": trimmed, "end": span.start + len(trimmed)}))
         else:
             result.append(span)
     return result

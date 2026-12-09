@@ -1,0 +1,20 @@
+# Fine-tuning recipe for nvidia/gliner-PII on train_v3 (BM-060). Every value comes from the plan (reference/BRIGHT_MASKER_FINETUNE_PLAN_2026-12-09.md
+# section 5) and its sources; change values here, never in code. Used with: train/finetune.py --recipe train/finetune_recipe_nvidia.yaml --hardware a100 --out <new folder>
+base_model: nvidia/gliner-PII
+select_by: f1                    # the best epoch is chosen afterwards by dev F1 (train/select_checkpoint.py); eval loss is not used (GLiNER maintainers advise F1)
+label_sampling:                  # GLiNER's collator samples label types per example: positives + in-batch negatives, shuffled, cut to max_types (gliner 0.2.30)
+  max_types: 25                  # the model was trained with at most 25 labels per example
+  max_neg_type_ratio: 1          # negatives per positive type: random 0..1, about 50% negative labels (GLiNER paper)
+common:
+  epochs: 3                      # first run 3 epochs; up to 5 only if the exam still improves (plan section 5)
+  lr: 1.0e-5                     # encoder (GLiNER training docs)
+  others_lr: 5.0e-5              # new layers
+  warmup_ratio: 0.1
+  weight_decay: 0.01
+  max_grad_norm: 1.0
+  eval_strategy: epoch
+  save_limit: null               # keep every epoch's checkpoint: the best one is picked by F1 afterwards
+hardware:                        # same effective batch (32) everywhere so results are comparable
+  a100:      {batch_size: 32, grad_accum: 1, fp16: true}      # A100/H100 80 GB
+  gpu24:     {batch_size: 8,  grad_accum: 4, fp16: true}      # RTX 4090 / A6000 class, 24 GB
+  cpu_smoke: {batch_size: 2,  grad_accum: 16, fp16: false}    # a few steps on a laptop to check the trainer runs; never a real training

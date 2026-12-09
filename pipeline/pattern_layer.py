@@ -23,6 +23,14 @@ class PatternLayer:
     def __init__(self, config: AppConfig) -> None:
         self._config = config
         self._analyzer = self._build_analyzer()
+        self._model_recognizer_ids: frozenset[str] = (
+            self._model_recognizer_ids_from(self._analyzer.registry, config.presidio_model_recognizers)
+            if self._analyzer is not None else frozenset())
+
+    @staticmethod
+    def _model_recognizer_ids_from(registry, class_names) -> frozenset[str]:
+        """Identifiers of the registry's recognizers whose class name is a model-based one (config)."""
+        return frozenset(r.id for r in registry.recognizers if type(r).__name__ in class_names)
 
     def _build_analyzer(self):
         from presidio_analyzer import AnalyzerEngine, RecognizerRegistry
@@ -63,6 +71,7 @@ class PatternLayer:
             log.warning("presidio_analysis_failed", error=str(exc))
             return []
 
+        from presidio_analyzer import RecognizerResult
         spans: list[DetectedSpan] = []
         for result in results:
             if result.score < self._config.presidio_min_score:
@@ -83,10 +92,14 @@ class PatternLayer:
                     entity_id=entity_id,
                     display_name=entity_cfg.display_name,
                     confidence=float(result.score),
-                    source="pattern",
+                    # A model-based recognizer (spaCy NER) is NER evidence; an unknown or missing
+                    # recognizer id keeps the legacy "pattern" so behaviour never changes silently.
+                    source="ner" if (result.recognition_metadata or {}).get(
+                        RecognizerResult.RECOGNIZER_IDENTIFIER_KEY) in self._model_recognizer_ids else "pattern",
                     # Presidio doesn't expose match width separately; treat
                     # it as having no extra keyword anchor beyond the value.
                     match_length=result.end - result.start,
+                    detector="presidio",
                 )
             )
         return spans
@@ -127,6 +140,7 @@ class PatternLayer:
                             confidence=1.0,
                             source="pattern",
                             match_length=full_width,
+                            detector="regex",
                         ))
                 except re.error as exc:
                     log.warning("custom_pattern_error",

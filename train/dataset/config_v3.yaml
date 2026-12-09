@@ -1,0 +1,38 @@
+# Recipe "train_v3": the v2 recipe plus the new entities (owner decisions 2026-12-09), names in two labelling modes, Tier A from Nemotron.
+# Everything not listed here is inherited from config.yaml. Change a value => new dataset version.
+extends: config.yaml
+version: train_v3
+seed: 20261209
+reference_date: 2026-12-09
+paths:
+  new_entities: train/dataset/new_entities.yaml
+  overlap_spec: train/dataset/new_overlap.yaml
+  replay_labels: train/dataset/nvidia_labels.yaml
+  out_dir: train/data/train_v3
+new_entities:
+  include_tiers: [A, B, N]           # Tier A (Nemotron has them), Tier B (own generators), N (name parts)
+  min_train_rows: 400                # build FAILS if a new entity has fewer tagged train rows
+  overlap: {per_template_train: 150, per_template_dev: 8}      # confusable neighbours and names inside identifiers (T6, BM-064); 0 switches off
+  replay: {rows: 12000, per_label_quota: 150, min_rows_per_label: 100,
+             # model max_width is 12 tokens (NVIDIA's and ours) and the splitter also splits punctuation, so these cannot be tagged whole:
+             # measured on the Nemotron US rows 2026-12-09: url 8,917, ipv6 2,501, http_cookie 1,805 rows rejected as wider than 12 tokens (BM-066)
+             width_limited_labels: [url, ipv6, http_cookie]}   # NVIDIA's own 55 labels kept (D4); about 6% of the train rows. rows 0 switches off
+  nemotron_per_label_quota: 500      # rows taken per Tier A / name label before the general Nemotron fill
+  nemotron_intl_labels: [national_id]   # these labels exist only in Nemotron's international rows (English text, foreign id formats)
+  nemotron_name_parts_share: 0.5     # share of Nemotron rows whose names are tagged first/last instead of one person_name
+  dev_context_holdout_fraction: 0.25
+  name_rows:
+    train: 8000
+    dev: 400
+    parts_share: 0.5                 # share of generated name rows in "parts" mode (first_name/last_name)
+quotas:
+  nemotron_rows: 24000
+  single_per_entity_overrides:        # closed vocabularies: 10 values x 9 templates = 90 distinct rows; more would be duplicates
+    sexual_orientation: 80
+    medical_condition: 400              # 60 values x 10 templates = 600 distinct rows before guard drops
+    medical_procedure: 280              # 40 values x 10 templates
+    marital_status: 70                  # 9 values x 10 templates
+negatives:
+  composed_sentences: 26000          # v2: 20000. Overlap rows (T6) and Tier B add mostly positive rows; more hard negatives keep the no-PII share near 17% (plan target)
+guard:
+  external_sources: [nemotron, replay]   # filtered by the guard and reported, but not counted against the 2% generator-copies-test-data gate

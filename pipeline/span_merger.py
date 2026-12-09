@@ -83,7 +83,8 @@ def _ctx_hit(s, words, text):
     if not words or not text:
         return False
     win = text[max(0, s.start - _CTX_BEFORE): s.end + _CTX_AFTER].lower()
-    return any(re.search(r"\b" + re.escape(w.lower()), win) for w in words)
+    # (?<!\w)/(?!\w): a word boundary that also works for keywords ending in punctuation ("no.")
+    return any(re.search(r"(?<!\w)" + re.escape(w.lower()) + r"(?!\w)", win) for w in words)
 
 
 def _anchored(s):

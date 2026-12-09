@@ -28,6 +28,9 @@ class DetectedSpan(BaseModel):
     # NER spans set this to len(text) (no keyword context).
     # When 0, the merger falls back to the value-span length.
     match_length: int = 0
+    # Which detector produced the span. "" = unknown (older callers). The merger uses it to tell whether
+    # two spans are independent evidence (regex / presidio / gliner) and to explain a decision.
+    detector: Literal["", "regex", "presidio", "gliner"] = ""
 
 
 class MaskedSpan(BaseModel):
