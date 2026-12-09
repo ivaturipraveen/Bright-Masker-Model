@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from config import AppConfig
 from config import PLACEHOLDER_ENCRYPTION_KEY
 from exceptions import ConfigValidationError, MaskingError
@@ -20,6 +22,7 @@ log = get_logger(__name__)
 class MaskingEngine:
     def __init__(self, config: AppConfig) -> None:
         self._config = config
+        self._lock = threading.Lock()  # mask() keeps per-call state on self and shares one Faker
         self._cache: dict[str, str] = {}
         self._type_counters: dict[str, int] = {}
         if config.encryption_key == PLACEHOLDER_ENCRYPTION_KEY and any(
@@ -36,9 +39,18 @@ class MaskingEngine:
     def mask(
         self, text: str, spans: list[DetectedSpan]
     ) -> tuple[str, list[MaskedSpan]]:
-        # Reset per-document state so each request gets sequential counters from 1.
+        # The pipeline calls this from worker threads (BM-063): one call at a time.
+        with self._lock:
+            return self._mask(text, spans)
+
+    def _mask(
+        self, text: str, spans: list[DetectedSpan]
+    ) -> tuple[str, list[MaskedSpan]]:
+        # Reset per-document state so each request gets sequential counters from 1,
+        # and reseed so the same input always gets the same fake values.
         self._type_counters = {}
         self._cache = {}
+        self._faker.seed_instance(self._config.faker_seed)
         # Pass 1: assign counters in left-to-right order so {n} matches document order.
         for span in sorted(spans, key=lambda s: s.start):
             entity_cfg = self._config.entities_by_id.get(span.entity_id)
@@ -77,8 +89,7 @@ class MaskingEngine:
             log.debug("masking_applied",
                       entity=span.entity_id,
                       strategy=entity_cfg.masking.strategy.value,
-                      original=original,
-                      masked=masked_value)
+                      length=len(original))
 
             chars[span.start : span.end] = list(masked_value)
             masked_spans.append(
@@ -92,10 +103,7 @@ class MaskingEngine:
                 )
             )
 
-        log.debug("masking_summary",
-                 total=len(masked_spans),
-                 results=[{"entity": ms.entity_id, "original": ms.original, "masked": ms.masked}
-                          for ms in masked_spans])
+        log.debug("masking_summary", total=len(masked_spans))
         return "".join(chars), masked_spans
 
     def _apply_strategy(

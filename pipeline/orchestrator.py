@@ -240,8 +240,9 @@ class PiiMaskingPipeline:
         log_step_header(3, 4, "MERGE + FILTER")
         t3 = time.perf_counter()
 
-        merged = self.span_merger.merge_all(
-            pattern_spans + ner_spans, self._config.entities_by_id, preprocessed.text
+        merged = await asyncio.to_thread(
+            self.span_merger.merge_all,
+            pattern_spans + ner_spans, self._config.entities_by_id, preprocessed.text,
         )
         merged = _trim_multiline_spans(merged, self._no_multiline_ids)
 
@@ -260,7 +261,8 @@ class PiiMaskingPipeline:
         log_step_header(4, 4, "MASKING")
         t4 = time.perf_counter()
 
-        masked_text, masked_spans = self.masking_engine.mask(preprocessed.text, merged)
+        masked_text, masked_spans = await asyncio.to_thread(
+            self.masking_engine.mask, preprocessed.text, merged)
 
         t4_s = time.perf_counter() - t4
         log_line(f"  masked   : {len(masked_spans)} entities")

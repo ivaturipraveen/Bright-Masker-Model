@@ -4,7 +4,7 @@ GLiNER-based PII detection. Fine-tuned on 105 entity types across HIPAA, PCI-DSS
 
 **Inference latency:** ~50ms on RTX 4090 (GPU) · ~700ms on Apple MPS · ~2–4s on CPU
 
-**Validated accuracy:** 100/100 PASS across 105 entity types (validated by GPT-4o-mini) · avg 105ms · 96/100 under 200ms · all 100 under 500ms on RTX 4090
+**Measured accuracy (2026-12-08, CPU):** on the 100-row regression set (about 3 templates repeated, so it proves little) any-label recall is 99.8% with 200 false-positive spans; on the 391-row independent set lenient F1 is 0.825 and strict F1 is 0.746. The earlier "100/100 PASS (validated by GPT-4o-mini)" claim was not reproduced and is withdrawn. The latency figures above are not re-measured. Open accuracy issues: see `Ask-Bart/BRIGHT_MASKER_ISSUES.md` (BM-001 to BM-004).
 
 ---
 

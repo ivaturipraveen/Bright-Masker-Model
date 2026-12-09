@@ -1,5 +1,7 @@
 # Masking Issues Tracker
 
+> **Superseded 2026-12-09.** This file is no longer maintained. The "no open issues" below is out of date. The live list of issues (with evidence and status) is `Ask-Bart/BRIGHT_MASKER_ISSUES.md`, outside this repo; the Resolved Log below is kept as history.
+
 Track all false positives, misclassifications, and missed detections.
 Review daily — mark RESOLVED after fix is confirmed working on RunPod.
 When Retrain Queue hits 5+ issues, trigger `./start.sh --samples 3000` on H100.
