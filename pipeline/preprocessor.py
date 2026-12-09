@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from config import AppConfig
 from models.schemas import PreprocessedText
 from utils.text_utils import (
@@ -18,6 +20,10 @@ class Preprocessor:
         self._config = config
 
     async def process(self, text: str) -> PreprocessedText:
+        # CPU work on up to MAX_TEXT_CHARS of text: keep it off the event loop (BM-063).
+        return await asyncio.to_thread(self._process, text)
+
+    def _process(self, text: str) -> PreprocessedText:
         original_length = len(text)
 
         # 1. Fix encoding artifacts (smart quotes, Windows line endings, etc.)

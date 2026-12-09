@@ -104,10 +104,11 @@ def strip_markdown(text: str) -> str:
     text = re.sub(r"_{2}(.+?)_{2}", r"\1", text, flags=re.DOTALL)
     # ATX Headers: ## Title → Title
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
-    # Markdown links: [text](url) → text
-    text = re.sub(r"\[([^\]]+)\]\([^\)]*\)", r"\1", text)
-    # Images: ![alt](url) → alt
-    text = re.sub(r"!\[([^\]]*)\]\([^\)]*\)", r"\1", text)
+    # Markdown links and images: [text](url) → text. Bounded, single-line patterns (unbounded
+    # ones were quadratic, BM-074) and skipped when no "](" exists.
+    if "](" in text:
+        text = re.sub(r"\[([^\]\n]{1,300})\]\([^)\n]{0,1000}\)", r"\1", text)
+        text = re.sub(r"!\[([^\]\n]{0,300})\]\([^)\n]{0,1000}\)", r"\1", text)
     # Horizontal rules
     text = re.sub(r"^[-*_]{3,}\s*$", "", text, flags=re.MULTILINE)
     # Blockquotes: > text → text

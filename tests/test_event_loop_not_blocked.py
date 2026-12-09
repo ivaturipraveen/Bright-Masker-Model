@@ -96,3 +96,35 @@ def test_substitute_is_idempotent_across_calls():
     first = eng.mask(t, _spans(t, ["person_name", "person_name"]))[0]
     second = eng.mask(t, _spans(t, ["person_name", "person_name"]))[0]
     assert first == second
+
+
+def test_preprocessing_runs_off_the_event_loop():
+    from pipeline import preprocessor as pre_mod
+    p = pre_mod.Preprocessor(CFG)
+    seen = {}
+    orig = pre_mod.strip_markdown
+
+    def slow(text):
+        seen["thread"] = threading.get_ident()
+        time.sleep(0.3)
+        return orig(text)
+
+    pre_mod.strip_markdown = slow
+    try:
+        async def main():
+            loop_id, ticks, stop = threading.get_ident(), 0, False
+
+            async def ticker():
+                nonlocal ticks
+                while not stop:
+                    await asyncio.sleep(0.01)
+                    ticks += 1
+            t = asyncio.create_task(ticker())
+            await p.process("plain text")
+            stop = True
+            await t
+            return loop_id, ticks
+        loop_id, ticks = asyncio.run(main())
+    finally:
+        pre_mod.strip_markdown = orig
+    assert seen["thread"] != loop_id and ticks >= 10

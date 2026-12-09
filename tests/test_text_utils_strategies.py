@@ -158,3 +158,16 @@ def test_encrypt_deterministic_depends_on_key_and_value():
     assert a == ms.encrypt_deterministic("v", "{encrypted}", {}, b"k1")
     assert a != ms.encrypt_deterministic("v", "{encrypted}", {}, b"k2")
     assert a != ms.encrypt_deterministic("w", "{encrypted}", {}, b"k1")
+
+
+# ── BM-074: quadratic Markdown-link regex let one 500k-char request block the server ──
+# 192k chars: the old code needed about 8 s, the fixed code under 1 s; 3 s keeps the test stable on a busy machine.
+@pytest.mark.parametrize("bad", ["[a](b " * 32000, "[" * 192000, "![" * 96000, "[a]( " * 38000])
+def test_markdown_strip_is_linear_on_adversarial_input(bad):
+    t0 = time.perf_counter()
+    tu.strip_markdown(bad)
+    assert time.perf_counter() - t0 < 3.0
+
+
+def test_markdown_links_and_images_still_stripped():
+    assert tu.strip_markdown("see [site](http://x.y) now") == "see site now"
