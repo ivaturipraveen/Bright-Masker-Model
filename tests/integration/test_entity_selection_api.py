@@ -6,8 +6,6 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
 import app as app_mod
 from config import AppConfig
 from fastapi import HTTPException
@@ -139,7 +137,9 @@ def test_pattern_still_wins_when_name_does_not_contain_it_or_is_unsure():
     t2 = "Hope Rivera"
     out2 = merge(t2, [span("Rivera", t2, "person_name", conf=0.85),
                       span("Hope Rivera", t2, "person_name", "ner", conf=0.5)])
-    assert out2 == [("Rivera", "person_name")]
+    # The pattern span still WINS (label and decision unchanged), but it is a fragment of the unsure model span that
+    # contains it, so it grows to the full name: leaving "Hope" visible was a partial leak (BM-036 widen step).
+    assert out2 == [("Hope Rivera", "person_name")]
 
 
 def test_gliner_dates_are_not_card_numbers():

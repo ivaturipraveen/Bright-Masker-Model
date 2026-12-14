@@ -9,9 +9,15 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
-Testing/validation_results_*
-Testing/ner_thresholds_candidate.json
+scripts/validation_results_*
 test.txt
 
 # Generated training data (large, rebuilt by train/build_dataset.py)
 train/data/
+# The service image carries no training code, tests or dev tools (see the Dockerfile header)
+train/
+tests/
+scripts/
+Testing/
+pytest.ini
+start.sh

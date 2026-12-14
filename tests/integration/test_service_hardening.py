@@ -10,9 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
+ROOT = Path(__file__).resolve().parents[2]
 import app as app_mod
 from config import PLACEHOLDER_ENCRYPTION_KEY, AppConfig, Config
 from exceptions import ConfigValidationError, LayerFailureError
@@ -22,6 +20,7 @@ from pipeline.masking_engine import MaskingEngine
 from pipeline.ner_layer import NerLayer
 from pipeline.orchestrator import PiiMaskingPipeline
 from pipeline.span_merger import SpanMerger
+from support import StubLayer, StubPreprocessor, make_pipeline
 
 CFG = AppConfig()
 
@@ -76,43 +75,15 @@ def test_all_whitespace_span_is_dropped():
 
 # ── BM-039: a failed layer must not return text as if it were masked ────────
 
-class _Pre:
-    async def process(self, text):
-        return SimpleNamespace(text=text, language="en", format="plain")
-
-
-class _Layer:
-    def __init__(self, fail=False, rescan_fail=False):
-        self.fail, self.rescan_fail = fail, rescan_fail
-
-    async def analyze(self, *a):
-        if self.fail:
-            raise RuntimeError("boom")
-        return []
-
-    async def rescan_name_lists(self, text, ner, pat, ids=None):
-        if self.rescan_fail:
-            raise LayerFailureError("rescan")
-        return ner
-
-
-def _pipeline(pattern, ner):
-    p = PiiMaskingPipeline(CFG)
-    p._initialized = True
-    p.preprocessor, p.pattern_layer, p.ner_layer = _Pre(), pattern, ner
-    p.span_merger, p.masking_engine = SpanMerger(), MaskingEngine(CFG)
-    return p
-
-
 @pytest.mark.parametrize("pattern_fails,ner_fails", [(True, False), (False, True)])
 def test_layer_failure_raises_instead_of_returning_unmasked_text(pattern_fails, ner_fails):
-    p = _pipeline(_Layer(pattern_fails), _Layer(ner_fails))
+    p = make_pipeline(StubLayer(pattern_fails), StubLayer(ner_fails))
     with pytest.raises(LayerFailureError):
         asyncio.run(p.process("John Smith john@example.com"))
 
 
 def test_healthy_layers_still_work():
-    out = asyncio.run(_pipeline(_Layer(), _Layer()).process("nothing here"))
+    out = asyncio.run(make_pipeline(StubLayer(), StubLayer()).process("nothing here"))
     assert out.masked_text == "nothing here"
 
 
@@ -248,8 +219,46 @@ def test_dockerfile_installs_the_spacy_model_the_config_uses():
 def test_no_production_url_hardcoded_in_python_files():
     offenders = []
     for f in ROOT.rglob("*.py"):
-        if ".venv" in f.parts or f.name == "test_hardening.py" or "train" in f.parts:
+        if ".venv" in f.parts or f.resolve() == Path(__file__).resolve() or "train" in f.parts:
             continue
         if "proxy.runpod.net" in f.read_text(errors="ignore"):
             offenders.append(str(f.relative_to(ROOT)))
     assert offenders == []
+
+
+class _BrokenModel:
+    def predict_entities(self, *a, **k):
+        raise RuntimeError("model blew up")
+
+
+def test_ner_group_error_is_not_swallowed_into_no_detections():
+    """BM-080: a failed model call used to return [] = 'no PII here' and the text went out unmasked."""
+    layer = NerLayer(CFG)
+    layer._model = _BrokenModel()
+    with pytest.raises(LayerFailureError):
+        layer._run_group("John Smith", ["person_name"])
+
+
+def test_ner_flat_cuda_error_is_not_swallowed_into_no_detections():
+    layer = NerLayer(CFG)
+    layer._model, layer._flat_labels = _BrokenModel(), ["person_name"]
+    with pytest.raises(LayerFailureError):
+        layer._run_flat_cuda("John Smith")
+
+
+def test_ner_analyze_fails_closed_when_the_model_errors_end_to_end():
+    layer = NerLayer(CFG)
+    layer._model, layer._device = _BrokenModel(), "cpu"
+    layer._build_labels()
+    with pytest.raises(LayerFailureError):
+        asyncio.run(layer.analyze("John Smith lives here"))
+
+
+def test_cuda_warmup_failure_fails_startup_and_requests_still_fail_closed():
+    from exceptions import LayerInitError
+    layer = NerLayer(CFG)
+    layer._model, layer._device, layer._flat_labels = _BrokenModel(), "cuda", ["person_name"]
+    with pytest.raises(LayerInitError):                # fail fast: a GPU that cannot infer must not start "healthy"
+        layer._warmup()
+    with pytest.raises(LayerFailureError):
+        layer._run_flat_cuda("John Smith")

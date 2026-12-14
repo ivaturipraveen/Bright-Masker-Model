@@ -10,15 +10,13 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-
 import app as app_mod
 from config import AppConfig, Config
 from models.schemas import DetectedSpan
 from pipeline.ner_layer import NerLayer
 from pipeline.pattern_layer import PatternLayer, _compiled
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 CFG = AppConfig()
 
 

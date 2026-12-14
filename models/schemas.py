@@ -1,7 +1,7 @@
 from enum import Enum
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class MaskingStrategy(str, Enum):
@@ -28,6 +28,11 @@ class DetectedSpan(BaseModel):
     # NER spans set this to len(text) (no keyword context).
     # When 0, the merger falls back to the value-span length.
     match_length: int = 0
+    # Which detector produced the span. "" = unknown (older callers). The merger uses it to tell whether
+    # two spans are independent evidence (regex / presidio / gliner) and to explain a decision.
+    detector: Literal["", "regex", "presidio", "gliner"] = ""
+    # Distinct detectors (plus a context vote) behind this label on an overlapping span. Set by the merger, internal only.
+    support: int = Field(default=0, exclude=True)
 
 
 class MaskedSpan(BaseModel):

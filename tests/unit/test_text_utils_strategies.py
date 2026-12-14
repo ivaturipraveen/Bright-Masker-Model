@@ -110,12 +110,6 @@ def test_chunk_large_input_is_fast():
     assert len(chunks) > 500
 
 
-# ── walk_json ────────────────────────────────────────────────────────────────
-def test_walk_json_paths_and_short_string_skip():
-    data = {"a": {"b": ["hello", "no"]}, "c": [{"d": "world!"}], "n": 5, "e": None}
-    assert tu.walk_json(data) == [("a.b[0]", "hello"), ("c[0].d", "world!")]
-
-
 # ── masking strategies ───────────────────────────────────────────────────────
 class _Faker:
     def name(self): return "Fake Name"

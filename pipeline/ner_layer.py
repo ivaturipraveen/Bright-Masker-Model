@@ -16,12 +16,16 @@ from utils.text_utils import chunk_text
 log = get_logger(__name__)
 
 
-# 3+ capitalised 2–3 word names separated by commas or newline bullets.
+# One capitalised name word: Anne-Marie, O'Brien, McDonald, José. No nested quantifier.
+_NAME_WORD = r"[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ'’]+(?:[A-Z][a-zà-öø-ÿ]+)?(?:-[A-ZÀ-ÖØ-Ý][a-zà-öø-ÿ]+)?"
+_NAME = rf"{_NAME_WORD}(?:\s+{_NAME_WORD}){{1,2}}"
+# 3+ capitalised 2–3 word names separated by commas, "and", or newline bullets.
 _NAME_LIST_RE = re.compile(
-    r"[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}"
-    r"(?:\s*(?:,|\n\s*[-*•]?)\s*(?:and\s+)?[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2}){2,}"
+    rf"{_NAME}(?:(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*\n\s*[-*•]?\s*){_NAME}){{2,}}"
 )
-_NAME_ITEM_RE = re.compile(r"[A-Z][a-z]+(?:[ \t]+[A-Z][a-z]+){1,2}")
+# Confirmed (Presidio-tagged) people needed in one list before its other items are trusted on the model's word alone.
+_MIN_CONFIRMED_NAMES = 2
+_NAME_ITEM_RE = re.compile(rf"{_NAME_WORD}(?:[ \t]+{_NAME_WORD}){{1,2}}")
 
 # Semantic label groups used on CPU/MPS — parallel thread pool, one group per core.
 # Kept ≤25 labels per group to prevent GLiNER accuracy degradation on CPU.
@@ -204,7 +208,10 @@ class NerLayer:
         dummy = "John Smith, 078-05-1120, john@example.com, 123 Main St."
         if self._device == "cuda":
             # Single flat warmup — primes CUDA kernels for the full label set (fp16)
-            self._run_flat_cuda(dummy)
+            try:
+                self._run_flat_cuda(dummy)
+            except LayerFailureError as exc:      # a GPU that cannot run inference must not start "healthy"
+                raise LayerInitError("NER CUDA warmup failed") from exc
         elif self._pool is not None:
             # Parallel warmup for CPU/MPS — one future per group
             futures = [
@@ -215,8 +222,9 @@ class NerLayer:
             for f in futures:
                 try:
                     f.result()
-                except Exception:
-                    pass
+                except Exception as exc:
+                    log.error("ner_warmup_failed", error=type(exc).__name__)
+                    raise LayerInitError("NER warmup failed") from exc
         log.info("ner_warmup_done", strategy="flat" if self._device == "cuda" else "grouped")
 
     async def initialize(self) -> None:
@@ -229,8 +237,9 @@ class NerLayer:
                 chunk, labels, threshold=self._config.gliner_floor
             )
         except Exception as exc:
-            log.warning("ner_group_failed", n_labels=len(labels), error=str(exc))
-            return []
+            # [] would read as "no PII here" and the text would go out unmasked (BM-080): fail the request.
+            log.error("ner_group_failed", n_labels=len(labels), error=type(exc).__name__)
+            raise LayerFailureError("NER label group failed") from exc
 
     def _run_flat_cuda(self, chunk: str) -> list[dict]:
         """CUDA path: single forward pass covering all 105 labels with fp16 + no_grad."""
@@ -242,8 +251,8 @@ class NerLayer:
                     chunk, self._flat_labels, threshold=self._config.gliner_floor
                 )
         except Exception as exc:
-            log.warning("ner_cuda_flat_failed", error=str(exc))
-            return []
+            log.error("ner_cuda_flat_failed", error=type(exc).__name__)
+            raise LayerFailureError("NER CUDA pass failed") from exc
 
     def _predict_chunk(self, chunk: str, offset: int) -> list[DetectedSpan]:
         if not self._model:
@@ -297,6 +306,7 @@ class NerLayer:
                 # equals the value width. Keyword-anchored pattern
                 # matches will outrank these via the merger tiebreaker.
                 match_length=ent["end"] - ent["start"],
+                detector="gliner",
             ))
 
         return spans
@@ -323,11 +333,16 @@ class NerLayer:
         # caller did not select person_name, the re-found names would be dropped anyway.
         if entity_ids is not None and "person_name" not in entity_ids:
             return out
+        is_person = lambda st, en: any(p.entity_id == "person_name" and p.start < en and p.end > st
+                                       for p in pattern_spans)
         for b, e in regions:
-            for it in _NAME_ITEM_RE.finditer(text, b, e):
+            items = list(_NAME_ITEM_RE.finditer(text, b, e))
+            # A list where several items are confirmed people is a list of names: then trust
+            # the model alone for the rest, so a name Presidio misses (Anne-Marie Dubois) does not leak.
+            trust_all = sum(is_person(*it.span()) for it in items) >= _MIN_CONFIRMED_NAMES
+            for it in items:
                 st, en = it.span()
-                if not any(p.entity_id == "person_name" and p.start < en and p.end > st
-                           for p in pattern_spans):
+                if not trust_all and not is_person(st, en):
                     continue
                 hits = [r for r in self._run_group(it.group(), [label]) if r["text"] == it.group()
                          and r["score"] >= self._config.gliner_threshold_for("person_name")]
@@ -336,7 +351,7 @@ class NerLayer:
                         text=it.group(), start=st, end=en, entity_id="person_name",
                         display_name=cfg.display_name,
                         confidence=float(max(r["score"] for r in hits)),
-                        source="ner", match_length=en - st,
+                        source="ner", match_length=en - st, detector="gliner",
                     ))
         return out
 

@@ -1,0 +1,24 @@
+# Which NER model the service runs (BM-140). Choose with the environment variable MODEL_PROFILE (default below).
+# Until the final decision is made, urchade stays the default: with it set (or MODEL_PROFILE unset) nothing changes from production.
+#   MODEL_PROFILE=nvidia NVIDIA_MODEL_PATH=/path/to/nvidia/weights  -> the NVIDIA fine-tune, 141 entities, its own threshold, regex for the added entities
+default_profile: urchade
+profiles:
+  urchade:
+    display_name: urchade GLiNER fine-tuned
+    badge: urchade GLiNER · local
+    # No overrides: model path, threshold and entity list come from the normal settings (FINE_TUNED_MODEL_PATH, GLINER_THRESHOLD, entities_config.yaml).
+  nvidia:
+    display_name: NVIDIA GLiNER fine-tuned
+    badge: NVIDIA GLiNER · local
+    model_path_env: NVIDIA_MODEL_PATH        # weights are not in the repo; startup fails if this is unset or not a folder
+    threshold: 0.3                           # chosen on the calibration half of the validation set; GLINER_THRESHOLD in the environment overrides it
+    extra_entities: entities_extra_nvidia.yaml   # the 36 added entities (+ their regex), merged onto entities_config.yaml at startup
+
+# What the service runs (BM-142). Choose with MODEL_MODE; unset = the settings above and SECOND_MODEL_* exactly as before.
+#   urchade  urchade only                      nvidia  NVIDIA only (needs NVIDIA_MODEL_PATH)
+#   both     urchade main + NVIDIA second, side by side in the UI (needs NVIDIA_MODEL_PATH; the second model uses the nvidia profile)
+# `profile` = the main model; `second` = a profile to run next to it, or null for no second model.
+modes:
+  urchade: {profile: urchade, second: null}
+  nvidia:  {profile: nvidia,  second: null}
+  both:    {profile: urchade, second: nvidia}

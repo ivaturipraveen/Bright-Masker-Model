@@ -67,18 +67,30 @@ def _trim_multiline_spans(
             trimmed = span.text[:nl].rstrip()
             if len(trimmed) < 2:
                 continue
-            result.append(DetectedSpan(
-                text=trimmed,
-                start=span.start,
-                end=span.start + len(trimmed),
-                entity_id=span.entity_id,
-                display_name=span.display_name,
-                confidence=span.confidence,
-                source=span.source,
-                match_length=span.match_length,
-            ))
+            result.append(span.model_copy(update={"text": trimmed, "end": span.start + len(trimmed)}))
         else:
             result.append(span)
+    return result
+
+
+def _trim_edge_whitespace(spans: list[DetectedSpan]) -> list[DetectedSpan]:
+    """Final check before masking: no span may start or end with whitespace.
+
+    Early merge steps already strip it, but widening and union steps can add it back, and then the
+    mask swallows the space ("Kevin Brown TX" became "[PERSON 1][STATE 1]"). Done here, last, so the
+    guarantee does not depend on which merge rule ran.
+    """
+    result: list[DetectedSpan] = []
+    for span in spans:
+        stripped = span.text.strip()
+        if not stripped:
+            continue
+        if len(stripped) == len(span.text):
+            result.append(span)
+            continue
+        lead = len(span.text) - len(span.text.lstrip())
+        result.append(span.model_copy(update={"text": stripped, "start": span.start + lead,
+                                              "end": span.start + lead + len(stripped)}))
     return result
 
 
@@ -89,10 +101,17 @@ _ORDER_ID_CONTEXT_RE = re.compile(
 )
 
 
-def _relabel_order_ids(text: str, spans: list[DetectedSpan], config: AppConfig) -> list[DetectedSpan]:
-    """A Luhn-valid number right after "Order ID" / "Booking ref" is a reference, not a card."""
+def _relabel_order_ids(
+    text: str, spans: list[DetectedSpan], config: AppConfig, entity_ids: set[str] | None = None,
+) -> list[DetectedSpan]:
+    """A Luhn-valid number right after "Order ID" / "Booking ref" is a reference, not a card.
+
+    Only when the caller wants references masked: with a selection that leaves out
+    booking_reference the relabel would make the filter drop the span, and a real
+    card number would leak. Then it stays a card.
+    """
     ref = config.entities_by_id.get("booking_reference")
-    if ref is None:
+    if ref is None or (entity_ids is not None and ref.id not in entity_ids):
         return spans
     return [
         s.model_copy(update={"entity_id": ref.id, "display_name": ref.display_name})
@@ -207,8 +226,8 @@ class PiiMaskingPipeline:
 
         ner_spans = await self.ner_layer.rescan_name_lists(
             preprocessed.text, ner_spans, pattern_spans, entity_ids)
-        pattern_spans = _relabel_order_ids(preprocessed.text, pattern_spans, self._config)
-        ner_spans = _relabel_order_ids(preprocessed.text, ner_spans, self._config)
+        pattern_spans = _relabel_order_ids(preprocessed.text, pattern_spans, self._config, entity_ids)
+        ner_spans = _relabel_order_ids(preprocessed.text, ner_spans, self._config, entity_ids)
         # Split multi-line spans BEFORE the merge: a span broken across lines
         # would otherwise win an overlap and then be cut, leaking the other span.
         pattern_spans = _trim_multiline_spans(pattern_spans, self._no_multiline_ids)
@@ -245,6 +264,7 @@ class PiiMaskingPipeline:
             pattern_spans + ner_spans, self._config.entities_by_id, preprocessed.text,
         )
         merged = _trim_multiline_spans(merged, self._no_multiline_ids)
+        merged = _trim_edge_whitespace(merged)
 
         t3_s = time.perf_counter() - t3
         log_line(f"  input    : {len(pattern_spans) + len(ner_spans)} spans")

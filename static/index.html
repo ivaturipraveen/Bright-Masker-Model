@@ -1099,6 +1099,8 @@
   <script>
     let UI = {
       bright_shield_proxy_path: '/proxy/bright-shield',
+      remote_mask_path: '/proxy/bright-shield/mask',
+      remote_health_path: '/proxy/bright-shield/health',
       comparison_enabled: false,
       ui_health_timeout_ms: 8000,
       remote_model_badge: 'Remote model',
@@ -1279,7 +1281,7 @@
       }
 
       async function callRemote() {
-        const res = await fetch(`${UI.bright_shield_proxy_path}/mask`, { method: 'POST', headers, body: payload });
+        const res = await fetch(UI.remote_mask_path, { method: 'POST', headers, body: payload });
         if (!res.ok) { const e = await res.json(); throw new Error(e.detail || `HTTP ${res.status}`); }
         return res.json();
       }
@@ -1350,7 +1352,7 @@
       if (!UI.comparison_enabled) return;
       const offline = UI.remote_model_offline_label;
       try {
-        const res = await fetch(`${UI.bright_shield_proxy_path}/health`, {
+        const res = await fetch(UI.remote_health_path, {
           signal: AbortSignal.timeout(UI.ui_health_timeout_ms),
         });
         if (res.ok) {

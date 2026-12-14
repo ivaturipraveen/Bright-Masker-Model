@@ -11,7 +11,6 @@ from utils.text_utils import (
     normalize_whitespace,
     strip_html,
     strip_markdown,
-    walk_json,
 )
 
 
@@ -51,9 +50,3 @@ class Preprocessor:
             format=fmt,
             original_length=original_length,
         )
-
-    async def split_structured(
-        self, data: dict | list, path: str = ""
-    ) -> list[tuple[str, str]]:
-        """Recursively walk JSON/dict and return (field_path, string_value) pairs."""
-        return walk_json(data, path)

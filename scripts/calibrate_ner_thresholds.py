@@ -1,6 +1,6 @@
 """Calibrate per-entity GLiNER thresholds -> ner_thresholds.json.
 Run from the repo root:
-  GLINER_DEVICE=cpu .venv/bin/python Testing/calibrate_ner_thresholds.py [--data JSONL] [--csv CSV] [--out FILE]
+  GLINER_DEVICE=cpu .venv/bin/python scripts/calibrate_ner_thresholds.py [--data JSONL] [--csv CSV] [--out FILE]
 """
 import argparse, asyncio, csv, json, re, sys
 from pathlib import Path
@@ -51,7 +51,7 @@ def ov(a, b):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=str(ROOT / "../../masker-eval/data/validation_v1.jsonl"))
+    ap.add_argument("--data", default=str(ROOT / "tests/fixtures/validation_v1.jsonl"))
     ap.add_argument("--csv")
     ap.add_argument("--out", default="ner_thresholds.json")
     ap.add_argument("--floor", type=float, default=0.10)
@@ -105,7 +105,7 @@ def main():
         r = pick(preds.get(eid, []), n, a.floor, a.min_support, a.precision_target)
         if r:
             labels[eid] = r
-    out = {"generated_by": "Testing/calibrate_ner_thresholds.py", "model": Path(layer._model_name).name,
+    out = {"generated_by": "scripts/calibrate_ner_thresholds.py", "model": Path(layer._model_name).name,
            "data": [Path(x).name for x in sources], "floor": a.floor, "global": Config().gliner_threshold,
            "min_support": a.min_support, "precision_target": a.precision_target, "labels": labels}
     Path(a.out).write_text(json.dumps(out, indent=1, sort_keys=True))

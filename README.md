@@ -206,7 +206,7 @@ print('Done')
 
 ## Validation
 
-`Testing/verify_and_debug_pipeline.py` runs end-to-end accuracy checks against OpenAI GPT-4o-mini as the ground-truth judge.
+`scripts/verify_and_debug_pipeline.py` runs end-to-end accuracy checks against OpenAI GPT-4o-mini as the ground-truth judge.
 
 **Results on RTX 4090 with fine-tuned weights:**
 

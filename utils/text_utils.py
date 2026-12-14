@@ -120,7 +120,8 @@ def strip_markdown(text: str) -> str:
 
 def detect_language(text: str) -> str:
     try:
-        from langdetect import detect
+        from langdetect import DetectorFactory, detect
+        DetectorFactory.seed = 0  # langdetect is random by default: same text must give the same language (BM-135)
         return detect(text)
     except Exception:
         return "en"
@@ -159,21 +160,3 @@ def chunk_text(
             start = 0
 
     return chunks
-
-
-# ── JSON walker ───────────────────────────────────────────────────────────────
-
-def walk_json(data: object, path: str = "") -> list[tuple[str, str]]:
-    """Recursively walk JSON-like structure, returning (field_path, string_value) pairs."""
-    results: list[tuple[str, str]] = []
-    if isinstance(data, dict):
-        for key, value in data.items():
-            child_path = f"{path}.{key}" if path else key
-            results.extend(walk_json(value, child_path))
-    elif isinstance(data, list):
-        for i, item in enumerate(data):
-            child_path = f"{path}[{i}]"
-            results.extend(walk_json(item, child_path))
-    elif isinstance(data, str) and len(data) > 3:
-        results.append((path, data))
-    return results

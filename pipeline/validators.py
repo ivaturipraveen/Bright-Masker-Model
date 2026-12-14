@@ -36,6 +36,61 @@ def phone(v: str) -> bool:
         return False
 
 
+_EXTENSION = re.compile(r"\s*(?:x|ext\.?|extension)\s*\d{1,6}\s*$", re.IGNORECASE)
+
+
+def phone_shape(v: str) -> bool:
+    """Plausible SHAPE of a phone number, deliberately not its validity (a fake area code or a non-US number is still a
+    phone number). An extension ("x123") is ignored. Digits: with a leading + 8-15; with a 00 international prefix
+    10-17; otherwise 7-11. Rejects timestamps and ids."""
+    v = _EXTENSION.sub("", v.strip())
+    n = sum(c.isdigit() for c in v)
+    if v.startswith("+"):
+        return 8 <= n <= 15
+    if v.startswith("00"):
+        return 10 <= n <= 17
+    return 7 <= n <= 11
+
+
+_WORDS = re.compile(r"[^\W\d_]{2,}(?:[\s'.-]+[^\W\d_]{2,})+")
+
+
+def proper_name_shape(v: str) -> bool:
+    """True when the value looks like a name: a Title-case word (capital then lowercase), or two or more alphabetic words
+    in any case ('JOHN SMITH', 'acme corp'); never with an underscore. False for acronyms, log levels and identifiers
+    ('INFO', 'DEA', 'card_on_file')."""
+    v = v.strip()
+    return "_" not in v and (re.search(r"\b[A-Z][a-z]+", v) is not None or _WORDS.fullmatch(v) is not None)
+
+
+def aba(v: str) -> bool:
+    """US ABA routing number: nine digits and the 3-7-1 weighted checksum is a multiple of ten."""
+    if not re.fullmatch(r"\d{9}", v.strip()):
+        return False
+    d = [int(c) for c in v.strip()]
+    return (3 * (d[0] + d[3] + d[6]) + 7 * (d[1] + d[4] + d[7]) + (d[2] + d[5] + d[8])) % 10 == 0
+
+
+_VIN_VALUES = {**{str(i): i for i in range(10)}, **dict(zip("ABCDEFGH", range(1, 9))), **dict(zip("JKLMN", range(1, 6))),
+               "P": 7, "R": 9, **dict(zip("STUVWXYZ", range(2, 10)))}
+_VIN_WEIGHTS = (8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2)
+
+
+def vin(v: str) -> bool:
+    """ISO 3779 / North American VIN: 17 characters without I, O, Q and a correct check digit in position 9."""
+    v = v.strip().upper()
+    if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", v):
+        return False
+    total = sum(_VIN_VALUES[c] * w for c, w in zip(v, _VIN_WEIGHTS)) % 11
+    return v[8] == ("X" if total == 10 else str(total))
+
+
+def ssn_shape(v: str) -> bool:
+    """False only for exactly nine bare digits (no separators): without an SSN word nearby that is an order, account
+    or routing number far more often than an SSN. Formatted values (NNN-NN-NNNN) and any other shape pass."""
+    return re.fullmatch(r"\d{9}", v.strip()) is None
+
+
 def ssn(v: str) -> bool:
     return bool(_SSN.fullmatch(v.strip()))
 
@@ -50,5 +105,5 @@ def case_number(v: str) -> bool:
     return any(p.fullmatch(v.strip()) for p in _CASE)
 
 
-VALIDATORS = {"email": email, "luhn": luhn, "phone": phone, "ssn": ssn,
+VALIDATORS = {"email": email, "luhn": luhn, "phone": phone, "phone_shape": phone_shape, "aba": aba, "vin": vin, "ssn_shape": ssn_shape, "proper_name_shape": proper_name_shape, "ssn": ssn,
               "mrn": mrn, "case_number": case_number}

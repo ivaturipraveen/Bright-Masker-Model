@@ -128,6 +128,8 @@ entities:
   policy:
   - hipaa
   enabled: true
+  distrust_alone: [presidio]
+  distrust_unless: proper_name_shape
   priority: 1
   confidence_threshold: 0.72
   gliner_label: city or town in a personal address
@@ -136,7 +138,7 @@ entities:
   - ',\s*((?-i:(?:St\.\s+)?[A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+){0,2})),\s*\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b'
   - '\b(?:in|of|at|near|from|residing\s+in|lives?\s+in|located\s+in)\s+((?-i:(?:St\.\s+)?[A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+){0,2})),?\s*\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b'
   - '\d+\s+\w+(?:\s+\w+){0,4},\s+((?-i:(?:St\.\s+)?[A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+){0,2})),\s*\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b'
-  - '(?:,\s*)?((?-i:(?:St\.\s+)?[A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+){0,2}))\s+\b(?-i:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b(?=\s*(?:\d{5}(?:-\d{4})?\b|[,.;:)]|$))'
+  - '(?:,\s*)?((?-i:(?:St\.\s+)?[A-Z][a-zA-Z]+(?:[ \t][A-Z][a-zA-Z]+){0,2}))\s+(?-i:\b(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|IL|IA|KS|KY|LA|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b(?=\s*(?:\d{5}(?:-\d{4})?\b|[,.;:)]|$))|\b(?:HI|ID|IN|ME|OK|OR)\b(?=\s*\d{5}(?:-\d{4})?\b))'
   masking:
     strategy: redact
     format: '[LOCATION {n}]'
@@ -168,6 +170,7 @@ entities:
   policy:
   - hipaa
   enabled: true
+  distrust_alone: [gliner]
   priority: 3
   gliner_label: ZIP code or postal code
   patterns:
@@ -260,6 +263,7 @@ entities:
   policy:
   - hipaa
   enabled: true
+  distrust_alone: [gliner]
   priority: 2
   counter_group: date
   gliner_label: clinical procedure or visit date
@@ -327,7 +331,8 @@ entities:
   evidence:
     authority: pattern
     validator: phone
-    context: ["phone", "tel", "mobile", "cell", "call", "contact", "reach"]
+    fit_validator: phone_shape
+    context: ["phone", "telephone", "tel", "mobile", "cell", "call", "called", "calling", "contact", "reach", "reached", "reachable"]
   display_name: Phone Number
   description: Flag only the actual digit sequence of a phone number (e.g. +1-415-555-0192, (419) 555-8923). NOT the label word 'Phone' or 'Tel' itself.
   policy:
@@ -391,6 +396,7 @@ entities:
   evidence:
     authority: hybrid
     validator: ssn
+    fit_validator: ssn_shape
     context: ["ssn", "social security", "soc sec", "ss#"]
   display_name: Social Security Number
   description: Flag only the numeric value in format NNN-NN-NNNN or 9 digits (e.g. 078-05-1120). NOT the label word 'SSN' itself.
@@ -466,6 +472,7 @@ entities:
   policy:
   - hipaa
   enabled: true
+  vote_context: ["policy number", "policy no"]
   priority: 2
   gliner_label: insurance policy number
   patterns:
@@ -473,7 +480,7 @@ entities:
   - \bPOL-[A-Za-z0-9\-]{4,20}\b
   - (?:Health|Life|Auto|Travel|Family|Government|Claim|Member|Group|Corporate|Dental|Employer\s+Coverage|Accident|Property|Vehicle)\s+Insurance\s+(?:Policy|Plan)?\s*(?:ID|Number|No|#)?\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
   - \b(?:PN|IPID|HIP|LIP|AIP|PRN|MIP|TIP|RPN|MBI|SPN|GIP|IEN|PCP|CIP|FIP|SIP|DIP|ECP|ACP|CORP)-[A-Za-z0-9\-]{4,20}\b
-  - (?:POLICY\s*#?|INSURANCE\s+POLICY[-\s]?ID|LIFE\s+INSURANCE#?|AUTO\s+POLICY[-\s]?ID|HEALTH\s+POLICY[-\s]?ID)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-]{3,19})
+  - (?:\bPOLICY(?![A-Za-z])\s*#?|INSURANCE\s+POLICY[-\s]?ID|LIFE\s+INSURANCE#?|AUTO\s+POLICY[-\s]?ID|HEALTH\s+POLICY[-\s]?ID)\s*[:#]?\s*((?=[A-Za-z\-]{0,19}\d)[A-Za-z0-9][A-Za-z0-9\-]{3,19})
   - (?:Policy\s+Enrollment|Coverage\s+ID|Coverage\s+Number|Insurance\s+Enrollment\s+Number|Plan\s+ID)\s*[:#]?\s*([A-Za-z0-9\-]{4,20})
   masking:
     strategy: redact
@@ -556,9 +563,8 @@ entities:
   priority: 1
   gliner_label: NPI provider number
   patterns:
-  - \b(NPI\s*[-:#]?\s*\d{10})\b
-  - (National\s+Provider\s+Identifier\s*[:#]?\s*\d{10})
-  - (\bNPI-\d{10})\b
+  - \bNPI\s*[-:#]?\s*(\d{10})\b
+  - National\s+Provider\s+Identifier\s*[:#]?\s*(\d{10})
   masking:
     strategy: redact
     format: '[NPI {n}]'
@@ -613,6 +619,11 @@ entities:
     strategy: redact
     format: '[DRIVERS LICENSE {n}]'
 - id: vehicle_vin
+  evidence:
+    authority: pattern
+    validator: vin
+    fit_validator: vin
+    context: ["vin", "vehicle", "chassis", "car"]
   display_name: Vehicle Identification Number (VIN)
   description: '17-character vehicle identification number. Example: 1HGCM82633A004352. ISO 3779: excludes I, O, Q to avoid digit confusion.'
   policy:
@@ -849,6 +860,8 @@ entities:
   policy:
   - hipaa
   enabled: true
+  distrust_alone: [presidio]
+  distrust_unless: proper_name_shape
   priority: 4
   confidence_threshold: 0.55
   gliner_label: company or organization name
@@ -872,6 +885,7 @@ entities:
   policy:
   - hipaa
   enabled: true
+  distrust_alone: [gliner]
   priority: 2
   gliner_label: electronic or physical signature
   patterns:
@@ -890,7 +904,7 @@ entities:
   evidence:
     authority: pattern
     validator: luhn
-    context: ["card", "visa", "mastercard", "amex", "discover", "credit", "debit", "pan"]
+    context: ["card", "cards", "visa", "mastercard", "amex", "discover", "credit", "debit", "pan"]
   display_name: Credit / Debit Card Number (PAN)
   description: 'Primary Account Number (PAN). Example: 4111 1111 1111 1111'
   policy:
@@ -920,6 +934,9 @@ entities:
   priority: 2
   confidence_threshold: 0.5
   gliner_label: cardholder name on payment card
+  # A name is a card holder only when it is tied to a bank card; otherwise it is an ordinary person (BM-010, owner decision M-D1).
+  requires_context: [card, cards, cardholder, card holder, card holders, debit, credit, visa, mastercard, amex, american express, discover, payment card, cvv, cvc, expiry, expiration, name on card]
+  fallback_entity: person_name
   masking:
     strategy: redact
     format: '[CARD HOLDER {n}]'
@@ -936,10 +953,8 @@ entities:
   - (?:Expir(?:y|ation)(?:\s+Date)?|Card\s+Expir(?:y|ation)(?:\s+Date)?|Valid\s+(?:Through|Thru|Until)|Card\s+Valid\s+(?:Through|Thru|Until)|Credit\s+Card\s+Expir(?:y|ation)|Card\s+Validity\s+Date|EMV\s+Card\s+Expiry|Bank\s+Card\s+Expir(?:y|ation)(?:\s+Date)?|Secure\s+Card\s+Exp\s+Date|Membership\s+Card\s+Expiry|Corporate\s+Card\s+Valid\s+Thru|Prepaid\s+Card\s+Expir(?:y|ation)|Card\s+Exp(?:iry)?(?:\s+Date)?|Exp(?:iration|iry)?(?:\s+Date)?)\s*[:#]?\s*((?:0[1-9]|1[0-2])[/\-](?:\d{2}|(?:19|20)\d{2}))\b
   - (?:EXPIRES|VALID\s+THRU|VALID\s+UNTIL|VALID\s+THRU#?|VALID\s+UNTIL#?|EXPIRY#?|CARD\s+EXP[-\s]?ID|CARD\s+VALIDITY[-\s]?ID|EMV\s+EXP\s+DATE#?|BANK\s+CARD\s+EXPIRY|MM/YY|MM-YYYY|MM/YYYY|MM-YY)\s*[:#]?\s*((?:0[1-9]|1[0-2])[/\-](?:\d{2}|(?:19|20)\d{2}))\b
   - (?:card|valid|expir|expiry|expiration)\s+(?:thru|until|date|exp|expires)?\s*[:#]?\s*((?:0[1-9]|1[0-2])[/\-]\d{2})(?!\d)
-  - (?<![\d/.\-])((?:0[1-9]|1[0-2])[/](?:20\d{2}))(?![/.\-]?\d)
+  - \b(?:card|cards|visa|mastercard|amex|cvv|cvc|exp|expiry|expires|expiration|valid\s+(?:thru|through))\b[^\n]{0,60}?(?<![\d/.\-])((?:0[1-9]|1[0-2])[/-](?:20\d{2}|2[4-9]|3[0-9]))(?![/.\-]?\d)
   - (?:Expir(?:y|ation)|Valid\s+(?:Through|Thru|Until)|Card\s+Exp|EXPIRES|EXPIRY)\s*[:#]?\s*((?:0[1-9]|1[0-2])[-](?:[2-9]\d))(?!\d)
-  - (?<![\d/.\-])((?:0[1-9]|1[0-2])[/](?:2[4-9]|3[0-9]))(?![/.\-]?\d)
-  - (?<![\d/.\-])((?:0[1-9]|1[0-2])[-](?:2[4-9]|3[0-9]))(?![/.\-]?\d)
   masking:
     strategy: redact
     format: '[CARD EXP {n}]'
@@ -1041,7 +1056,7 @@ entities:
 - id: bank_account_number
   evidence:
     authority: pattern
-    context: ["account", "acct", "a/c", "bank", "checking", "savings", "deposit", "routing", "wire", "ach"]
+    context: ["account", "accounts", "acct", "a/c", "bank", "banking", "checking", "savings", "deposit", "routing", "wire", "ach"]
   display_name: Bank Account Number
   description: 'Detect based on keyword: Bank Account Number, Account Number, Checking Account, Savings Account'
   policy:
@@ -1064,6 +1079,11 @@ entities:
     strategy: redact
     format: '[BANK ACCOUNT {n}]'
 - id: bank_routing_number
+  evidence:
+    authority: pattern
+    validator: aba
+    fit_validator: aba
+    context: ["routing", "aba", "rtn", "transit", "wire", "ach", "bank"]
   display_name: Bank Routing Number
   description: 'Flag only the 9-digit numeric value (e.g. 021000021) near keywords: Routing Number, ABA Number. NOT the label ''Routing Number'' itself.'
   policy:
@@ -1113,9 +1133,8 @@ entities:
   patterns:
   - \b(?:SWIFT|BIC)\b\s*(?:Code)?\s*[:#]?\s*((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?))\b
   - (?:SWIFT|BIC)\s+(?:code\s+)?(?:is\s+)?((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?))\b
-  - \b((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2,5}))\s+(?:for\s+)?(?:the\s+)?(?:swift|BIC)
+  - \b((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2,5}))\s+(?:is\s+)?(?:for\s+)?(?:the\s+)?(?:swift|BIC)
   - (?<![A-Za-z0-9])((?-i:[A-Z]{6}\d[A-Z0-9]{1,3}))(?![A-Za-z0-9])
-  - (?<![A-Za-z0-9])((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?))(?![A-Za-z0-9])
   - (?:Bank|SWIFT|BIC|Wire|Transfer)\s+Code\s*[:#]?\s*((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?))\b
   - (?:SWIFT[/\-]BIC|BIC[-\s]?ID|SWIFT[-\s]?ID|GLOBAL\s+BIC#?)\s*[:#]?\s*((?-i:[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}(?:[A-Z0-9]{3})?))\b
   masking:
@@ -1127,6 +1146,7 @@ entities:
   policy:
   - pci_dss
   enabled: true
+  vote_context: ["merchant id"]
   priority: 4
   gliner_label: merchant ID MID
   patterns:
@@ -1141,6 +1161,7 @@ entities:
   policy:
   - pci_dss
   enabled: true
+  vote_context: ["terminal id", "terminal"]
   priority: 4
   gliner_label: terminal ID TID
   patterns:
@@ -1153,7 +1174,7 @@ entities:
 - id: transaction_id
   evidence:
     authority: pattern
-    context: ["transaction", "txn", "payment", "charge", "authorization", "stripe"]
+    context: ["transaction", "transactions", "txn", "payment", "payments", "charge", "charged", "charges", "authorization", "stripe"]
   display_name: Transaction ID
   description: 'Payment transaction identifier. Detect near keyword: Transaction ID, TXN, Transaction No. Example: TXN-20240508-00123'
   policy:
@@ -1219,6 +1240,7 @@ entities:
   policy:
   - general
   enabled: true
+  distrust_alone: [gliner]
   priority: 1
   confidence_threshold: 0.95
   gliner_label: confidential or top secret information
@@ -1279,6 +1301,7 @@ entities:
   policy:
   - general
   enabled: true
+  distrust_alone: [gliner]
   priority: 3
   gliner_label: physical description height weight hair color eye color scar tattoo identifying marks
   patterns:
@@ -1365,6 +1388,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["state id", "state identification", "state-issued"]
   priority: 1
   gliner_label: state government ID number
   patterns:
@@ -1384,6 +1408,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["fbi"]
   priority: 1
   gliner_label: FBI identification number
   patterns:
@@ -1400,6 +1425,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["chri", "criminal history", "rap sheet"]
   priority: 1
   gliner_label: criminal history record
   patterns:
@@ -1417,6 +1443,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["arrest", "arrested", "arrest record"]
   priority: 1
   gliner_label: arrest record or booking record
   patterns:
@@ -1431,12 +1458,13 @@ entities:
   evidence:
     authority: ner
     validator: case_number
-    context: ["case", "docket", "court", "plaintiff", "defendant", "v.", "vs", "filed", "judge", "hearing"]
+    context: ["case", "cases", "docket", "court", "plaintiff", "defendant", "v.", "vs", "filed", "judge", "hearing"]
   display_name: Case Number
   description: 'Flag only the actual case ID value (e.g. CR-2024-00445, 2026-CR-001) near keywords: Case Number, Case #, Docket. NOT the label ''Case Number'' itself.'
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["case number", "case no", "docket"]
   priority: 1
   gliner_label: court case number criminal case docket number
   patterns:
@@ -1457,6 +1485,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["warrant"]
   priority: 1
   gliner_label: arrest warrant or search warrant number
   patterns:
@@ -1474,6 +1503,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["incident report", "incident number", "police report", "report number"]
   priority: 1
   gliner_label: police incident report number
   patterns:
@@ -1491,6 +1521,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["inmate", "booking number", "incarceration", "detention"]
   priority: 1
   gliner_label: incarceration or inmate record
   patterns:
@@ -1509,6 +1540,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["missing person"]
   priority: 2
   gliner_label: missing person report
   patterns:
@@ -1524,6 +1556,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["wanted", "fugitive"]
   priority: 1
   gliner_label: wanted person or fugitive record
   patterns:
@@ -1540,6 +1573,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["sex offender", "sora", "registered offender"]
   priority: 1
   gliner_label: sex offender registration record
   patterns:
@@ -1555,6 +1589,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["restraining order", "protection order", "protective order"]
   priority: 1
   gliner_label: restraining order or protection order
   patterns:
@@ -1571,6 +1606,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["foreign fugitive", "interpol", "international warrant"]
   priority: 1
   gliner_label: foreign fugitive or Interpol record
   patterns:
@@ -1586,6 +1622,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["identity theft", "id theft"]
   priority: 1
   gliner_label: identity theft victim report
   patterns:
@@ -1601,6 +1638,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["gang", "terrorist", "watchlist"]
   priority: 1
   gliner_label: gang membership or terrorist watchlist
   patterns:
@@ -1616,6 +1654,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["supervised release"]
   priority: 2
   gliner_label: supervised release or post-conviction supervision
   patterns:
@@ -1633,6 +1672,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["probation"]
   priority: 2
   gliner_label: probation record or probation number
   patterns:
@@ -1648,6 +1688,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["parole"]
   priority: 2
   gliner_label: parole record or parole number
   patterns:
@@ -1663,6 +1704,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen vehicle", "stolen car"]
   priority: 1
   gliner_label: stolen vehicle report
   patterns:
@@ -1678,6 +1720,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen gun", "stolen firearm"]
   priority: 1
   gliner_label: stolen firearm or stolen gun report
   patterns:
@@ -1693,6 +1736,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen plate", "stolen license plate"]
   priority: 1
   gliner_label: stolen license plate
   patterns:
@@ -1709,6 +1753,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen boat", "stolen vessel"]
   priority: 1
   gliner_label: stolen boat or vessel report
   patterns:
@@ -1724,6 +1769,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen securities", "stolen bond"]
   priority: 1
   gliner_label: stolen financial securities report
   patterns:
@@ -1739,6 +1785,7 @@ entities:
   policy:
   - law_enforcement
   enabled: true
+  vote_context: ["stolen property", "stolen article"]
   priority: 1
   gliner_label: stolen property or stolen articles report
   patterns:
@@ -1754,6 +1801,7 @@ entities:
   policy:
   - transportation
   enabled: true
+  vote_context: ["driving record", "driver history", "dmv"]
   priority: 1
   gliner_label: driving record or DMV record
   patterns:
@@ -1840,6 +1888,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["employee id", "employee number", "staff number", "emp id"]
   priority: 1
   gliner_label: employee ID number
   patterns:
@@ -1890,6 +1939,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["student id", "student number"]
   priority: 1
   gliner_label: student ID number
   patterns:
@@ -1907,6 +1957,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["tax id", "taxpayer"]
   priority: 1
   gliner_label: tax ID EIN TIN
   patterns:
@@ -1947,6 +1998,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["reservation", "booking reference", "booking ref", "pnr", "itinerary"]
   priority: 2
   gliner_label: booking or reservation reference
   patterns:
@@ -1967,6 +2019,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["claim number", "claim id", "claim no"]
   priority: 1
   gliner_label: insurance claim number
   patterns:
@@ -1982,6 +2035,7 @@ entities:
   policy:
   - general
   enabled: true
+  vote_context: ["application id", "application number"]
   priority: 1
   gliner_label: application ID or government reference number
   patterns:

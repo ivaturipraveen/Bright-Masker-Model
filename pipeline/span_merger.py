@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import bisect
 import re
 
 from config import AppConfig, EntityConfig
@@ -80,10 +81,14 @@ def _ev(cfgs, s):
 
 
 def _ctx_hit(s, words, text):
+    """A context WORD near the span: a boundary on the left, and on the right when the keyword ends in a letter or
+    digit ('id' is not 'idea'); a keyword ending in punctuation ('ss#', 'no.') needs no right boundary. Inflections
+    ('telephone', 'called') are listed in the yaml, not guessed here."""
     if not words or not text:
         return False
     win = text[max(0, s.start - _CTX_BEFORE): s.end + _CTX_AFTER].lower()
-    return any(re.search(r"\b" + re.escape(w.lower()), win) for w in words)
+    return any(re.search(r"(?<!\w)" + re.escape(w.lower()) + (r"(?!\w)" if w[-1:].isalnum() else ""), win)
+               for w in words)
 
 
 def _anchored(s):
@@ -296,6 +301,93 @@ class SpanMerger:
             result.append(span)
         return result
 
+    def _drop_unfit(
+        self, spans: list[DetectedSpan], entity_configs: dict[str, EntityConfig], text: str
+    ) -> list[DetectedSpan]:
+        """Drop a regex value that fails its entity's shape check and has neither a keyword anchor nor a context word:
+        it only looks like the label (BM-081). Opt-in per entity (`evidence.fit_validator`); model spans never dropped."""
+        if not text:
+            return spans
+        out: list[DetectedSpan] = []
+        for s in spans:
+            ev = _ev(entity_configs, s)
+            if (ev is not None and ev.fit_validator and s.source == "pattern" and not _anchored(s)
+                    and not _ctx_hit(s, ev.context, text) and not VALIDATORS[ev.fit_validator](s.text)):
+                log.debug("span_dropped_unfit", entity_id=s.entity_id, length=len(s.text))
+                continue
+            out.append(s)
+        return out
+
+    def _apply_context_requirements(
+        self, spans: list[DetectedSpan], entity_configs: dict[str, EntityConfig], text: str
+    ) -> list[DetectedSpan]:
+        """A model span of a context-gated entity with no context word near it becomes its fallback entity.
+        Relabel, never drop: the value stays masked. Pattern spans carry their own anchor and are left alone."""
+        out: list[DetectedSpan] = []
+        for s in spans:
+            cfg = entity_configs.get(s.entity_id)
+            fb = entity_configs.get(cfg.fallback_entity) if cfg and cfg.fallback_entity else None
+            if fb is not None and text and s.source == "ner" and not _ctx_hit(s, cfg.requires_context, text):
+                s = s.model_copy(update={"entity_id": fb.id, "display_name": fb.display_name})
+            out.append(s)
+        return out
+
+    def _add_support(
+        self, spans: list[DetectedSpan], entity_configs: dict[str, EntityConfig] | None = None, text: str = ""
+    ) -> list[DetectedSpan]:
+        """support = number of distinct detectors that proposed the same entity on an overlapping span (itself
+        included), +1 when a context-gated entity's keywords are near. Per (entity, detector) the spans are merged
+        into disjoint intervals; a span overlaps a detector iff the last interval starting before its end reaches
+        past its start. O(n log n) whatever the overlap pattern (no quadratic blow-up on adversarial input)."""
+        key = lambda o: o.detector or o.source  # noqa: E731  (an unknown detector counts by its source)
+        groups: dict[tuple[str, str], list[tuple[int, int]]] = {}
+        for s in spans:
+            groups.setdefault((s.entity_id, key(s)), []).append((s.start, s.end))
+        merged: dict[tuple[str, str], tuple[list[int], list[int]]] = {}
+        for k, ivs in groups.items():
+            starts: list[int] = []
+            ends: list[int] = []
+            for a, b in sorted(ivs):
+                if ends and a < ends[-1]:
+                    ends[-1] = max(ends[-1], b)
+                else:
+                    starts.append(a)
+                    ends.append(b)
+            merged[k] = (starts, ends)
+        dets_of: dict[str, list[str]] = {}
+        for ent, det in merged:
+            dets_of.setdefault(ent, []).append(det)
+        ecfg = entity_configs or {}
+        out: list[DetectedSpan] = []
+        for s in spans:
+            n = 0
+            for det in dets_of[s.entity_id]:
+                starts, ends = merged[(s.entity_id, det)]
+                m = bisect.bisect_left(starts, s.end) - 1
+                n += m >= 0 and ends[m] > s.start
+            cfg = ecfg.get(s.entity_id)
+            if cfg and cfg.requires_context and text and s.source == "ner" and _ctx_hit(s, cfg.requires_context, text):
+                n += 1  # keyword context is independent evidence for a context-gated entity
+            elif cfg and cfg.vote_context and text and any(c.isdigit() for c in s.text) and _ctx_hit(s, cfg.vote_context, text):
+                n += 1  # a keyword that names this entity, near the value (any detector)
+            out.append(s.model_copy(update={"support": n}))
+        return out
+
+    def _drop_lone_distrusted(
+        self, spans: list[DetectedSpan], entity_configs: dict[str, EntityConfig]
+    ) -> list[DetectedSpan]:
+        """Drop a span whose only supporter is a detector its entity distrusts alone (`distrust_alone`). Needs the
+        `support` set by `_add_support`: support == 1 means no other detector proposed this entity here."""
+        out = []
+        for s in spans:
+            cfg = entity_configs.get(s.entity_id)
+            if (cfg and s.support <= 1 and (s.detector or s.source) in cfg.distrust_alone
+                    and not (cfg.distrust_unless and VALIDATORS[cfg.distrust_unless](s.text))):
+                log.debug("span_dropped_lone_detector", entity_id=s.entity_id, detector=s.detector)
+                continue
+            out.append(s)
+        return out
+
     def _remove_exact_duplicates(
         self, spans: list[DetectedSpan]
     ) -> list[DetectedSpan]:
@@ -314,10 +406,12 @@ class SpanMerger:
     ) -> list[DetectedSpan]:
         sorted_spans = sorted(spans, key=lambda s: s.start)
         result: list[DetectedSpan] = []
+        displaced: list[list[tuple[int, int]]] = []   # per kept span: extents of the losers it displaced that contain it
 
         for span in sorted_spans:
             if not result:
                 result.append(span)
+                displaced.append([])
                 continue
 
             last = result[-1]
@@ -329,11 +423,34 @@ class SpanMerger:
                           winner_text=winner.text,
                           loser_entity=loser.entity_id,
                           loser_text=loser.text)
+                # A new winner that takes the slot keeps the extents already displaced there: every one of them contains
+                # the old winner, which overlaps the new one, so they overlap it too. Covering them is deliberate (zero
+                # leaks): the loser lost its LABEL, its text stays masked (measured: resetting them left names unmasked).
+                if loser.start <= winner.start and winner.end <= loser.end:
+                    displaced[-1].append((loser.start, loser.end))
                 result[-1] = winner
             else:
                 result.append(span)
+                displaced.append([])
 
-        return result
+        return self._widen_to_displaced(result, displaced, text) if text else result
+
+    def _widen_to_displaced(
+        self, result: list[DetectedSpan], displaced: list[list[tuple[int, int]]], text: str
+    ) -> list[DetectedSpan]:
+        """A winner that is only a fragment of a loser it displaced (the loser contains it) grows to that extent, so
+        no part of the value stays visible. Applied AFTER the sweep (widening during it swallowed the next value) and
+        clipped at the next kept span, so spans never overlap (displaced losers always start at or after the previous
+        kept span's end, so only the right side needs clipping). The label stays the winner's."""
+        out: list[DetectedSpan] = []
+        for k, w in enumerate(result):
+            nxt = result[k + 1].start if k + 1 < len(result) else len(text)
+            if displaced[k]:
+                lo, hi = min(w.start, min(a for a, _ in displaced[k])), max(w.end, min(max(b for _, b in displaced[k]), nxt))
+                if (lo, hi) != (w.start, w.end):
+                    w = w.model_copy(update={"start": lo, "end": hi, "text": text[lo:hi]})
+            out.append(w)
+        return out
 
     # Entity IDs that only ever match numeric/structured codes — never plain text names.
     _NUMERIC_ENTITY_IDS = frozenset({
@@ -377,6 +494,10 @@ class SpanMerger:
                     o, _ev(entity_configs, o), text):
                 return n
 
+        # Agreement of independent detectors beats a single detector, unless one side is a keyword-anchored regex.
+        if a.entity_id != b.entity_id and a.support != b.support and not (_anchored(a) or _anchored(b)):
+            return a if a.support > b.support else b
+
         # Pattern layer always beats NER/LLM — patterns are precision-crafted
         # for structured codes and more trustworthy than the neural model.
         sa = _SOURCE_ORDER.get(a.source, 99)
@@ -416,7 +537,10 @@ class SpanMerger:
         text: str = "",
     ) -> list[DetectedSpan]:
         """Merge all spans from all sources without threshold split."""
-        spans = self._validate_and_clean(spans, text)
+        spans = self._drop_lone_distrusted(self._add_support(
+            self._apply_context_requirements(
+                self._drop_unfit(self._validate_and_clean(spans, text), entity_configs, text), entity_configs, text),
+            entity_configs, text), entity_configs)
         deduped = self._remove_exact_duplicates(spans)
         log.debug("merger_all_dedup",
                  before=len(spans),

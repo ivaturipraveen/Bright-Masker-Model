@@ -4,9 +4,6 @@ import os
 import sys
 from types import SimpleNamespace
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "Testing"))
-
 from calibrate_ner_thresholds import pick
 from config import AppConfig, Config
 from models.schemas import DetectedSpan

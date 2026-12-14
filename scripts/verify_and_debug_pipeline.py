@@ -1,7 +1,7 @@
 """
 Validate masking: call /mask API, then OpenAI Pass/Fail on every row.
 
-Input : validation_dataset.csv
+Input : tests/fixtures/validation_dataset.csv
 Output: validation_results_<DD-MM-YYYY>__<hh-mmam/pm>.csv  (new file each run)
         validation_failures_<same stamp>.csv  (failed rows only)
 """
@@ -23,7 +23,7 @@ except ImportError:
     load_dotenv = None
 
 TESTING_DIR = Path(__file__).resolve().parent
-DATASET_FILE = TESTING_DIR / "validation_dataset.csv"
+DATASET_FILE = TESTING_DIR.parent / "tests" / "fixtures" / "validation_dataset.csv"
 
 # No default: this script must never call a live server by accident (BM-018).
 API_BASE_URL = os.getenv("MASK_API_BASE_URL", "").rstrip("/")

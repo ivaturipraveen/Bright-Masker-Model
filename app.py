@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import threading
 import json
 import re
 import time
@@ -19,8 +21,10 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from config import AppConfig, Config
+from config import DEFAULT_ENTITIES_CONFIG, AppConfig, Config
 from exceptions import LayerFailureError
+import model_profile
+import second_model
 from pipeline.orchestrator import PiiMaskingPipeline
 from utils.logger import configure_logging, get_logger
 
@@ -29,12 +33,17 @@ log = get_logger(__name__)
 _settings: Config | None = None
 _app_config: AppConfig | None = None
 _pipeline: PiiMaskingPipeline | None = None
+_active: model_profile.ActiveModel | None = None     # BM-140: which model profile the main pipeline runs
+_second: second_model.SecondModel | None = None      # BM-139: second model for the side-by-side UI; None = feature off
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _settings, _app_config, _pipeline
-    _settings = Config()
+    global _settings, _app_config, _pipeline, _second, _active
+    profile_dir = second_model.new_work_dir()          # holds the merged entity file of a profile that adds entities
+    env = model_profile.apply_mode(os.environ)         # MODEL_MODE (urchade | nvidia | both); unset = the plain settings (BM-142)
+    _active = model_profile.activate(env, Path(profile_dir.name))
+    _settings = _active.settings
     configure_logging(_settings.log_level)
     _app_config = AppConfig(settings=_settings)
     _pipeline = PiiMaskingPipeline(_app_config)
@@ -56,7 +65,23 @@ async def lifespan(app: FastAPI):
         except Exception as _e:
             log.warning("warmup_failed", error=str(_e)[:200])
 
+    second_dir = None
+    sec = second_model.SecondModelSettings.from_env(env)          # a bad setting stops startup (no silent fallback)
+    if sec:
+        second_dir = second_model.new_work_dir()
+        _second = second_model.build_second_model(sec, _active.base_entities_path, Path(second_dir.name))
+        await _second.pipeline._ensure_initialized()
+        log.info("second_model_ready", model=str(sec.model_path), entities=len(_second.config.entities), threshold=sec.threshold)
+        try:
+            await _second.pipeline.process(_settings.warmup_text)
+        except Exception as _e:
+            log.warning("second_model_warmup_failed", error=str(_e)[:200])
+
     yield
+    _second = None
+    profile_dir.cleanup()
+    if second_dir is not None:
+        second_dir.cleanup()
     log.info("server_shutdown")
 
 
@@ -174,6 +199,7 @@ async def health():
     ner_model = _app_config.fine_tuned_model_path or _app_config.gliner_model_name
     return {
         "status": "ok",
+        "model_profile": _active.profile.name if _active else None,
         "ner_model": ner_model,
         "spacy_model": _app_config.spacy_model_name,
         "entities_loaded": len(_app_config.entities),
@@ -278,7 +304,7 @@ def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
     colons and backslashes can't break the file. The result is parsed before
     anything is written, so a bad request can't leave a config that won't load.
     """
-    config_path = Path(_settings.entities_config_path) if _settings else Path("entities_config.yaml")
+    config_path = Path(_settings.entities_config_path) if _settings else DEFAULT_ENTITIES_CONFIG
     label = req.gliner_label or req.display_name
     q = json.dumps
 
@@ -301,32 +327,59 @@ def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
     lines.append(f"    format: {q(req.masking_format)}")
 
     existing = config_path.read_text(encoding="utf-8")
+    if any(e.get("id") == req.id for e in (yaml.safe_load(existing) or {}).get("entities", [])):
+        raise EntityExistsError(req.id)   # the file, not memory, is the truth (BM-075)
     block = ("" if existing.endswith("\n") else "\n") + "\n".join(lines) + "\n"
     parsed = yaml.safe_load(existing + block)  # raises on bad yaml, nothing written yet
     if parsed["entities"][-1].get("id") != req.id:
         raise ValueError("new entity block was not appended to the entities list")
-    with open(config_path, "a", encoding="utf-8") as f:
-        f.write(block)
+    # temp file in the same folder + os.replace: a crash or full disk can never leave a half-written config
+    tmp = config_path.with_name(config_path.name + ".tmp")
+    try:
+        tmp.write_text(existing + block, encoding="utf-8")
+        os.replace(tmp, config_path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-async def _reload_entity_config() -> None:
+def _reload_entity_config_sync() -> None:
     """Reload entities from disk and rebuild NER label groups."""
     if _app_config is None or _pipeline is None:
         return
-    await asyncio.to_thread(_app_config.load)
+    _app_config.load()
     if _pipeline.ner_layer is not None:
-        await asyncio.to_thread(_pipeline.ner_layer._build_labels)
+        _pipeline.ner_layer._build_labels()
+
+
+async def _reload_entity_config() -> None:
+    await asyncio.to_thread(_reload_entity_config_sync)
+
+
+class EntityExistsError(ValueError):
+    """An entity with this id is already in the config file."""
+
+
+# One writer at a time (BM-075). A thread lock, not an asyncio lock: the work runs in a worker thread
+# and the lock must not depend on which event loop is running.
+_entities_write_lock = threading.Lock()
+
+
+def _save_entity(req: EntityCreateRequest) -> None:
+    with _entities_write_lock:
+        _append_entity_to_yaml(req)
+        _reload_entity_config_sync()
 
 
 @app.post("/api/entities")
 async def create_entity(req: EntityCreateRequest):
     if _app_config is None or _settings is None:
         raise HTTPException(503, "Pipeline not initialized")
+    if _active is not None and _active.profile.merges_entities:
+        # The running list is a merged copy; a saved entity would go to that copy and vanish at restart.
+        raise HTTPException(409, f"Creating entities is not available while model profile '{_active.profile.name}' is active; use the urchade profile or edit the yaml files")
 
     if not re.match(r'^[a-z][a-z0-9_]{1,63}$', req.id):
         raise HTTPException(400, "id must be lowercase letters/digits/underscores, start with a letter, 2-64 chars")
-    if req.id in _app_config.entities_by_id:
-        raise HTTPException(409, f"Entity '{req.id}' already exists")
     if not req.display_name.strip():
         raise HTTPException(400, "display_name is required")
 
@@ -339,8 +392,9 @@ async def create_entity(req: EntityCreateRequest):
             raise HTTPException(400, f"invalid regex pattern: {exc}")
 
     try:
-        await asyncio.to_thread(_append_entity_to_yaml, req)
-        await _reload_entity_config()
+        await asyncio.to_thread(_save_entity, req)
+    except EntityExistsError:
+        raise HTTPException(409, f"Entity '{req.id}' already exists")
     except Exception as exc:
         raise HTTPException(500, f"Failed to save entity: {exc}") from exc
 
@@ -351,7 +405,7 @@ async def create_entity(req: EntityCreateRequest):
     }
 
 
-def _resolve_entity_selection(request: "MaskRequest") -> Optional[set[str]]:
+def _resolve_entity_selection(request: "MaskRequest", app_config: Optional[AppConfig] = None) -> Optional[set[str]]:
     """Turn entity_ids into a set of ids; 400 on any unknown id.
     None, [] and [""] (Swagger's default) all mean "no selection": mask everything."""
     if request.entity_ids is None:
@@ -359,7 +413,7 @@ def _resolve_entity_selection(request: "MaskRequest") -> Optional[set[str]]:
     selected = {i for i in request.entity_ids if i.strip()}
     if not selected:
         return None
-    unknown = sorted(selected - _app_config.entities_by_id.keys())
+    unknown = sorted(selected - (app_config or _app_config).entities_by_id.keys())
     if unknown:
         raise HTTPException(400, f"unknown entity_ids={unknown}; see GET /entities")
     return selected
@@ -380,44 +434,96 @@ async def api_config():
         f"{entity_count} entity types · local inference · no LLM" if entity_count else "Local inference"
     )
 
+    sec = _second.settings if _second else None
+    prof = _active.profile if _active else None
+    main_name = prof.display_name if prof else settings.local_model_name
+    main_badge = prof.badge if prof else settings.local_model_badge
+    bright_shield = bool(settings.bright_shield_base_url and settings.bright_shield_proxy_enabled)
     return {
         "app_title": settings.app_title,
         "page_title": settings.page_title,
-        "comparison_subtitle": settings.comparison_subtitle,
-        "local_model_name": settings.local_model_name,
-        "local_model_badge": settings.local_model_badge,
+        "comparison_subtitle": (f"Side-by-side: {sec.main_name or main_name} vs. {sec.name} — same input, both in parallel." if sec else settings.comparison_subtitle),
+        "local_model_name": (sec.main_name if sec else "") or main_name,
+        "local_model_badge": (sec.main_badge if sec else "") or main_badge,
         "local_model_desc": local_desc,
-        "remote_model_name": settings.remote_model_name,
-        "remote_model_badge": settings.remote_model_badge,
-        "remote_model_desc": settings.remote_model_desc,
-        "remote_model_offline_label": settings.remote_model_offline_label,
+        "remote_model_name": sec.name if sec else settings.remote_model_name,
+        "remote_model_badge": sec.badge if sec else settings.remote_model_badge,
+        "remote_model_desc": (f"{len(_second.config.entities)} entity types · {sec.desc}" if sec else settings.remote_model_desc),
+        "remote_model_offline_label": (f"{sec.name} · offline" if sec else settings.remote_model_offline_label),
+        "remote_mask_path": "/second/mask" if sec else f"{settings.bright_shield_proxy_path}/mask",
+        "remote_health_path": "/second/health" if sec else f"{settings.bright_shield_proxy_path}/health",
         "entity_count": entity_count,
         "bright_shield_proxy_path": settings.bright_shield_proxy_path,
-        "comparison_enabled": bool(
-            settings.bright_shield_base_url and settings.bright_shield_proxy_enabled
-        ),
+        "comparison_enabled": bool(sec) or bright_shield,
         "ui_health_timeout_ms": settings.ui_health_timeout_ms,
     }
 
 
-@app.post("/mask", response_model=MaskResponse)
-async def mask_text(request: MaskRequest):
-    if _pipeline is None or _app_config is None:
-        raise HTTPException(503, "Pipeline not initialized")
+_inflight = 0   # /mask requests being processed or waiting; only touched on the event loop, so no lock is needed
+
+
+@asynccontextmanager
+async def _admit(limit: int):
+    """Bound how many requests wait for the model (BM-141). Over the limit: 429 now, not a minute of queueing.
+    limit <= 0 means unlimited (the old behaviour)."""
+    global _inflight
+    if limit > 0 and _inflight >= limit:
+        raise HTTPException(429, "masker is busy, retry shortly", headers={"Retry-After": str(_retry_after_sec())})
+    _inflight += 1
+    try:
+        yield
+    finally:
+        _inflight -= 1
+
+
+def _retry_after_sec() -> int:
+    return (_settings or Config()).mask_retry_after_sec
+
+
+def _max_inflight() -> int:
+    return 0 if _settings is None else _settings.mask_max_inflight
+
+
+async def _mask_with(pipeline: PiiMaskingPipeline, app_config: AppConfig, request: MaskRequest) -> MaskResponse:
     if not request.text.strip():
         raise HTTPException(400, "text must not be empty")
     max_chars = _max_text_chars()
     if len(request.text) > max_chars:
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
-    selected = _resolve_entity_selection(request)
+    selected = _resolve_entity_selection(request, app_config)
     t0 = time.perf_counter()
     try:
-        result = await _pipeline.process(request.text, entity_ids=selected)
+        async with _admit(_max_inflight()):
+            result = await pipeline.process(request.text, entity_ids=selected)
     except LayerFailureError as exc:
         # Never return text as masked when a detection layer failed (BM-039).
         raise HTTPException(503, f"masking unavailable: {exc}") from exc
-    return _build_mask_response(result, _app_config, (time.perf_counter() - t0) * 1000)
+    return _build_mask_response(result, app_config, (time.perf_counter() - t0) * 1000)
+
+
+@app.post("/mask", response_model=MaskResponse)
+async def mask_text(request: MaskRequest):
+    if _pipeline is None or _app_config is None:
+        raise HTTPException(503, "Pipeline not initialized")
+    return await _mask_with(_pipeline, _app_config, request)
+
+
+@app.post("/second/mask", response_model=MaskResponse)
+async def mask_text_second(request: MaskRequest):
+    """Same as /mask, with the second model (BM-139). 503 when that feature is off."""
+    if _second is None:
+        raise HTTPException(503, "Second model is not enabled (set SECOND_MODEL_PATH)")
+    return await _mask_with(_second.pipeline, _second.config, request)
+
+
+@app.get("/second/health")
+async def second_health():
+    if _second is None:
+        raise HTTPException(503, "Second model is not enabled (set SECOND_MODEL_PATH)")
+    cfg = _second.config
+    return {"status": "ok", "ner_model": cfg.fine_tuned_model_path, "spacy_model": cfg.spacy_model_name,
+            "entities_loaded": len(cfg.entities), "ner_threshold": cfg.gliner_threshold}
 
 
 def _register_bright_shield_proxy_routes(application: FastAPI, settings: Config) -> None:

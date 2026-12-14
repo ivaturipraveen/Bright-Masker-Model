@@ -3,7 +3,7 @@ import asyncio
 import threading
 import time
 
-from test_hardening import _Layer, _pipeline
+from support import StubLayer, make_pipeline
 
 
 def _run_with_ticker(pipeline):
@@ -30,7 +30,7 @@ def _run_with_ticker(pipeline):
 
 
 def test_merge_runs_off_the_event_loop():
-    p = _pipeline(_Layer(), _Layer())
+    p = make_pipeline(StubLayer(), StubLayer())
     seen = {}
     orig = p.span_merger.merge_all
 
@@ -46,7 +46,7 @@ def test_merge_runs_off_the_event_loop():
 
 
 def test_masking_runs_off_the_event_loop():
-    p = _pipeline(_Layer(), _Layer())
+    p = make_pipeline(StubLayer(), StubLayer())
     seen = {}
     orig = p.masking_engine.mask
 
@@ -66,7 +66,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from models.schemas import DetectedSpan, MaskingStrategy
 from pipeline.masking_engine import MaskingEngine
-from test_hardening import CFG
+from config import AppConfig
+
+CFG = AppConfig()
 
 
 def _spans(text, ids):
