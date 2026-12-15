@@ -9,7 +9,7 @@
 | `finetune.py` | Trains GLiNER. `--dev-data` takes a separate dev file; the data manifest is copied next to the model. |
 | `data/` | Generated data, git-ignored. Rebuilt in about 20 s; never edited by hand. |
 
-Tests: `tests/test_dataset_core.py`, `tests/test_dataset_build.py`, `tests/test_finetune_data.py`. Test data used by the guard: `Testing/validation_v1.jsonl` (391 rows) and `Testing/validation_dataset.csv` (100 rows). **Never train on these.**
+Tests: `tests/training/test_dataset_core.py`, `tests/training/test_dataset_build.py`, `tests/training/test_finetune_data.py`. Test data used by the guard: `tests/fixtures/validation_v1.jsonl` (391 rows) and `tests/fixtures/validation_dataset.csv` (100 rows). **Never train on these.**
 
 ## Why `train_v2` exists (issues BM-024 .. BM-029, BM-032 in `Ask-Bart/BRIGHT_MASKER_ISSUES.md`)
 - The old data tagged on `text.split()` tokens, the model splits punctuation at inference (`Smith,` vs `Smith` `,`). New rows use GLiNER's own splitter; a span not on token boundaries is dropped and counted.

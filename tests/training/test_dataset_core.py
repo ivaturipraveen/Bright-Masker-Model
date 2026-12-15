@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "train" / "dataset"))
 from dataset_core import Guard, SpanAlignmentError, render, to_gliner, tokenize  # noqa: E402
 
 

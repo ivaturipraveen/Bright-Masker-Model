@@ -254,6 +254,29 @@ class NerLayer:
             log.error("ner_cuda_flat_failed", error=type(exc).__name__)
             raise LayerFailureError("NER CUDA pass failed") from exc
 
+    def _score_windows_sync(self, windows: list[str], labels: list[str]) -> list[list[dict]]:
+        """The label resolver's question (BM-185): with ONLY `labels`, which entities does the model see in each window?"""
+        if self._model is None:
+            raise LayerFailureError("NER model is not loaded")
+        floor = self._config.label_resolver_min_score
+        try:
+            import contextlib
+            import torch
+            ctx = torch.cuda.amp.autocast(dtype=torch.float16) if self._device == "cuda" else contextlib.nullcontext()
+            with torch.no_grad(), ctx:
+                batch = getattr(self._model, "batch_predict_entities", None)
+                if batch is not None:
+                    return batch(list(windows), list(labels), threshold=floor)
+                return [self._model.predict_entities(w, list(labels), threshold=floor) for w in windows]
+        except Exception as exc:
+            log.error("ner_score_windows_failed", n_windows=len(windows), error=type(exc).__name__)
+            raise LayerFailureError("NER window scoring failed") from exc
+
+    async def score_windows(self, windows: list[str], labels: list[str]) -> list[list[dict]]:
+        """Score short windows with a restricted label set, sharing the layer's concurrency cap (BM-040) and running off the event loop."""
+        async with self._semaphore():
+            return await asyncio.to_thread(self._score_windows_sync, windows, labels)
+
     def _predict_chunk(self, chunk: str, offset: int) -> list[DetectedSpan]:
         if not self._model:
             return []
@@ -360,8 +383,9 @@ class NerLayer:
         entity_ids: set[str] | None = None,
     ) -> list[DetectedSpan]:
         try:
-            return await asyncio.to_thread(
-                self._rescan_name_lists, text, ner_spans, pattern_spans, entity_ids)
+            async with self._semaphore():          # same cap as analyze(): one GLiNER call per list item must not bypass it (BM-189)
+                return await asyncio.to_thread(
+                    self._rescan_name_lists, text, ner_spans, pattern_spans, entity_ids)
         except Exception as exc:
             log.error("ner_name_list_rescan_failed", error=str(exc))
             raise LayerFailureError("NER name-list rescan failed") from exc

@@ -81,8 +81,7 @@ def test_unannotated_types_pattern_wins():
 def test_no_text_keeps_pattern():
     t = "The patient's reference number is 12345678."
     a, b = span("12345678", t, "transaction_id"), span("12345678", t, "medical_record_number", "ner", 0.99)
-    assert M.resolve_overlaps([a, b], ECFG)[0].entity_id == "transaction_id"
-    assert M.merge([a, b], 0.5, ECFG)[0][0].entity_id == "transaction_id"
+    assert M.merge_all([a, b], ECFG)[0].entity_id == "transaction_id"
 
 
 def test_validators():

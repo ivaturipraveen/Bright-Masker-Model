@@ -3,7 +3,7 @@ from __future__ import annotations
 import bisect
 import re
 
-from config import AppConfig, EntityConfig
+from config import EntityConfig
 from models.schemas import DetectedSpan
 from pipeline.validators import VALIDATORS
 from utils.logger import get_logger
@@ -159,37 +159,8 @@ def _is_alpha_only(text: str) -> bool:
 
 
 class SpanMerger:
-    def merge(
-        self,
-        spans: list[DetectedSpan],
-        threshold: float,
-        entity_configs: dict[str, EntityConfig],
-        app_config: AppConfig | None = None,
-    ) -> tuple[list[DetectedSpan], list[DetectedSpan]]:
-        spans = self._validate_and_clean(spans)
-        deduped = self._remove_exact_duplicates(spans)
-        log.debug("merger_dedup",
-                 before=len(spans),
-                 after=len(deduped),
-                 removed=len(spans) - len(deduped))
-
-        merged = self._resolve_overlaps(deduped, entity_configs)
-        log.debug("merger_overlap",
-                 before=len(deduped),
-                 after=len(merged),
-                 removed=len(deduped) - len(merged))
-
-        high_conf, low_conf = self._split_by_threshold(merged, app_config, threshold)
-        log.debug("merger_threshold_split",
-                 threshold=threshold,
-                 high_conf=len(high_conf),
-                 low_conf=len(low_conf),
-                 low_conf_spans=[(s.entity_id, round(s.confidence, 2)) for s in low_conf])
-
-        return high_conf, low_conf
-
     def _validate_and_clean(
-        self, spans: list[DetectedSpan], text: str = ""
+        self, spans: list[DetectedSpan], text: str = "", entity_configs: dict[str, EntityConfig] | None = None
     ) -> list[DetectedSpan]:
         result: list[DetectedSpan] = []
         for span in spans:
@@ -213,6 +184,11 @@ class SpanMerger:
             if _is_blocklisted_ner_span(span):
                 log.debug("span_rejected_common_english_word",
                           entity_id=span.entity_id, text=span.text)
+                continue
+            # A role ("the applicant") is not a name: drop a model span that is only a role phrase (yaml deny_role_words).
+            cfg = (entity_configs or {}).get(span.entity_id)
+            if cfg is not None and span.detector == "gliner" and cfg.is_role_phrase(span.text):
+                log.debug("span_rejected_role_phrase", entity_id=span.entity_id, text=span.text)
                 continue
             # ── Context gates (need the surrounding document text) ───────────
             if text and span.source == "ner":
@@ -539,7 +515,7 @@ class SpanMerger:
         """Merge all spans from all sources without threshold split."""
         spans = self._drop_lone_distrusted(self._add_support(
             self._apply_context_requirements(
-                self._drop_unfit(self._validate_and_clean(spans, text), entity_configs, text), entity_configs, text),
+                self._drop_unfit(self._validate_and_clean(spans, text, entity_configs), entity_configs, text), entity_configs, text),
             entity_configs, text), entity_configs)
         deduped = self._remove_exact_duplicates(spans)
         log.debug("merger_all_dedup",
@@ -555,33 +531,3 @@ class SpanMerger:
                  entities=sorted({s.entity_id for s in merged}))
 
         return merged
-
-    def resolve_overlaps(
-        self,
-        spans: list[DetectedSpan],
-        entity_configs: dict[str, EntityConfig],
-    ) -> list[DetectedSpan]:
-        """Public entry point for post-merge overlap resolution (e.g. final dedup)."""
-        deduped = self._remove_exact_duplicates(spans)
-        return self._resolve_overlaps(deduped, entity_configs)
-
-    def _split_by_threshold(
-        self,
-        spans: list[DetectedSpan],
-        app_config: AppConfig | None,
-        global_threshold: float,
-    ) -> tuple[list[DetectedSpan], list[DetectedSpan]]:
-        high: list[DetectedSpan] = []
-        low: list[DetectedSpan] = []
-
-        for span in spans:
-            threshold = global_threshold
-            if app_config is not None:
-                threshold = app_config.get_confidence_threshold(span.entity_id)
-
-            if span.confidence >= threshold:
-                high.append(span)
-            else:
-                low.append(span)
-
-        return high, low

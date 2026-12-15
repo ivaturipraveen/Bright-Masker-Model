@@ -1,0 +1,49 @@
+# Entities added for train_v3 (owner decision 2026-12-09: Tier A and Tier B together, one training run).
+# Tier A: NVIDIA's Nemotron-PII data already labels these (rows reused, CC BY 4.0). Tier B: we write the generators.
+# NOT in the production entities_config.yaml yet: adding them there changes the labels the running masker sends to the model.
+# They are added at integration time (plan phase 7), after the new model has passed the gates.
+# Deferred on purpose: middle name (owner), titles, building number / secondary address (overlap street_address), passport expiry (overlaps dates).
+# A Tier A entity may also carry `generator:` when Nemotron alone cannot reach the row floor (sexual_orientation, unique_id: most of
+# their Nemotron rows also hold labels we refuse to guess, and those rows are dropped). Generated rows are added to Nemotron rows.
+# basis = why the value is personal data (HIPAA = 45 CFR 164.514(b)(2), GDPR Art. 9 special categories, credential = secret that gives access).
+new_entities:
+  # ---- Tier N: name parts (owner decision 2026-12-09: first and last name, no middle name) ----
+  # Nemotron labels first_name / last_name directly; our generators add list, title, initial and suffix shapes (T2).
+  - {id: first_name,            tier: N, display_name: First Name, gliner_label: first name, source: generator, generator: first_name, nemotron_label: first_name, basis: HIPAA names; part of a full name}
+  - {id: last_name,             tier: N, display_name: Last Name, gliner_label: last name, source: generator, generator: last_name, nemotron_label: last_name, basis: HIPAA names; part of a full name}
+  # ---- Tier A ----
+  - {id: date_general,          tier: A, display_name: Date, gliner_label: calendar date, source: nemotron, nemotron_label: date, basis: HIPAA dates directly related to an individual}
+  - {id: time_of_day,           tier: A, display_name: Time, gliner_label: time of day, source: nemotron, nemotron_label: time, basis: HIPAA date and time elements when linked to a person}
+  - {id: date_time_stamp,       tier: A, display_name: Date and Time, gliner_label: date and time, source: nemotron, nemotron_label: date_time, basis: HIPAA date elements}
+  - {id: country_name,          tier: A, display_name: Country, gliner_label: country name, source: nemotron, nemotron_label: country, basis: location data, quasi-identifier}
+  - {id: county_name,           tier: A, display_name: County, gliner_label: county name, source: nemotron, nemotron_label: county, basis: HIPAA geographic subdivision smaller than a state}
+  - {id: occupation_title,      tier: A, display_name: Occupation, gliner_label: occupation or job title, source: nemotron, nemotron_label: occupation, basis: quasi-identifier; client scope to confirm}
+  - {id: age_value,             tier: A, display_name: Age, gliner_label: age of a person, source: nemotron, nemotron_label: age, basis: HIPAA ages over 89}
+  - {id: gender_identity,       tier: A, display_name: Gender, gliner_label: gender, source: nemotron, nemotron_label: gender, basis: personal attribute}
+  - {id: language_spoken,       tier: A, display_name: Language, gliner_label: language spoken, source: nemotron, nemotron_label: language, basis: quasi-identifier; client scope to confirm}
+  - {id: education_level,       tier: A, display_name: Education Level, gliner_label: education level, source: nemotron, nemotron_label: education_level, basis: quasi-identifier; client scope to confirm}
+  - {id: employment_status,     tier: A, display_name: Employment Status, gliner_label: employment status, source: nemotron, nemotron_label: employment_status, basis: personal attribute; client scope to confirm}
+  - {id: political_view,        tier: A, display_name: Political View, gliner_label: political opinion, source: nemotron, nemotron_label: political_view, basis: GDPR Art. 9 political opinions}
+  - {id: sexual_orientation,    tier: A, display_name: Sexual Orientation, gliner_label: sexual orientation, source: nemotron, nemotron_label: sexuality, generator: sexual_orientation, basis: GDPR Art. 9 sex life or sexual orientation}
+  - {id: blood_type,            tier: A, display_name: Blood Type, gliner_label: blood type, source: nemotron, nemotron_label: blood_type, basis: GDPR Art. 9 health data}
+  - {id: customer_id,           tier: A, display_name: Customer ID, gliner_label: customer id number, source: nemotron, nemotron_label: customer_id, basis: HIPAA other unique identifying number}
+  - {id: unique_id,             tier: A, display_name: Unique ID, gliner_label: unique identifier, source: nemotron, nemotron_label: unique_id, generator: unique_id, basis: HIPAA other unique identifying number}
+  - {id: national_id,           tier: A, display_name: National ID, gliner_label: national identification number, source: nemotron, nemotron_label: national_id, basis: government-issued identifier}
+  # ---- Tier B ----
+  - {id: medical_condition,     tier: B, display_name: Medical Condition, gliner_label: medical condition or diagnosis, source: generator, generator: medical_condition, basis: GDPR Art. 9 health data; HIPAA PHI}
+  - {id: medical_procedure,     tier: B, display_name: Medical Procedure, gliner_label: medical procedure, source: generator, generator: medical_procedure, basis: GDPR Art. 9 health data; HIPAA PHI}
+  - {id: medication_dosage,     tier: B, display_name: Medication Dosage, gliner_label: medication dosage, source: generator, generator: medication_dosage, basis: GDPR Art. 9 health data; HIPAA PHI}
+  - {id: marital_status,        tier: B, display_name: Marital Status, gliner_label: marital status, source: generator, generator: marital_status, basis: personal attribute; client scope to confirm}
+  - {id: trade_union_membership, tier: B, display_name: Trade Union Membership, gliner_label: trade union membership, source: generator, generator: trade_union_membership, basis: GDPR Art. 9 trade-union membership}
+  - {id: social_media_handle,   tier: B, display_name: Social Media Handle, gliner_label: social media handle, source: generator, generator: social_media_handle, basis: online identity}
+  - {id: crypto_wallet_address, tier: B, display_name: Crypto Wallet Address, gliner_label: cryptocurrency wallet address, source: generator, generator: crypto_wallet_address, basis: financial identifier}
+  - {id: private_key,           tier: B, display_name: Private Key, gliner_label: private cryptographic key, source: generator, generator: private_key, basis: credential}
+  - {id: access_token,          tier: B, display_name: Access Token, gliner_label: access token or api bearer token, source: generator, generator: access_token, basis: credential}
+  - {id: recovery_code,         tier: B, display_name: Recovery Code, gliner_label: account recovery code, source: generator, generator: recovery_code, basis: credential}
+  - {id: database_connection_string, tier: B, display_name: Database Connection String, gliner_label: database connection string, source: generator, generator: database_connection_string, basis: credential}
+  - {id: imei,                  tier: B, display_name: IMEI, gliner_label: mobile device imei number, source: generator, generator: imei, basis: HIPAA device identifier}
+  - {id: device_serial_number,  tier: B, display_name: Device Serial Number, gliner_label: device serial number, source: generator, generator: device_serial_number, basis: HIPAA device serial number}
+  - {id: visa_number,           tier: B, display_name: Visa Number, gliner_label: visa document number, source: generator, generator: visa_number, basis: government-issued identifier}
+  - {id: birth_certificate_number, tier: B, display_name: Birth Certificate Number, gliner_label: birth certificate number, source: generator, generator: birth_certificate_number, basis: government-issued identifier}
+  - {id: national_id_cpf,       tier: B, display_name: Brazil CPF, gliner_label: brazilian cpf number, source: generator, generator: national_id_cpf, basis: government-issued identifier (non-US clients)}
+  - {id: national_id_cnpj,      tier: B, display_name: Brazil CNPJ, gliner_label: brazilian cnpj company number, source: generator, generator: national_id_cnpj, basis: government-issued company identifier (non-US clients)}

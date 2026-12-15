@@ -11,9 +11,10 @@ import structlog
 from config import AppConfig
 from exceptions import LayerFailureError
 from models.schemas import DetectedSpan, PipelineOutput, ProcessingStats
+from pipeline.label_resolver import LabelResolver, maybe_resolver
 from pipeline.masking_engine import MaskingEngine
 from pipeline.ner_layer import NerLayer
-from pipeline.pattern_layer import PatternLayer
+from pipeline.pattern_layer import PatternLayer, pattern_timings
 from pipeline.preprocessor import Preprocessor
 from pipeline.span_merger import SpanMerger
 from utils.logger import (
@@ -131,6 +132,7 @@ class PiiMaskingPipeline:
         self.ner_layer: Optional[NerLayer] = None
         self.span_merger: Optional[SpanMerger] = None
         self.masking_engine: Optional[MaskingEngine] = None
+        self.label_resolver: Optional[LabelResolver] = None
         self._no_multiline_ids: frozenset[str] = frozenset()
 
     async def _ensure_initialized(self) -> None:
@@ -145,6 +147,7 @@ class PiiMaskingPipeline:
         await self.ner_layer.initialize()
         self.span_merger = SpanMerger()
         self.masking_engine = MaskingEngine(self._config)
+        self.label_resolver = maybe_resolver(self._config, self.ner_layer.score_windows)   # None unless LABEL_RESOLVER_ENABLED (BM-185)
         self._initialized = True
         log.info("pipeline_initialized", entities=len(self._config.entities))
 
@@ -159,9 +162,12 @@ class PiiMaskingPipeline:
         doc_id = uuid.uuid4().hex[:8]
         structlog.contextvars.bind_contextvars(doc_id=doc_id)
 
+        timings: list = []
+        token = pattern_timings.set(timings)
         try:
-            return await self._process(text, doc_id, progress_queue, entity_ids)
+            return await self._process(text, doc_id, progress_queue, entity_ids, timings)
         finally:
+            pattern_timings.reset(token)
             structlog.contextvars.clear_contextvars()
 
     async def _process(
@@ -170,13 +176,14 @@ class PiiMaskingPipeline:
         doc_id: str,
         progress_queue: asyncio.Queue | None = None,
         entity_ids: set[str] | None = None,
+        timings: list | None = None,
     ) -> PipelineOutput:
 
         async def emit(event: dict) -> None:
             if progress_queue is not None:
                 await progress_queue.put(event)
 
-        t0 = log_request_start(doc_id, len(text), text[:60].replace("\n", " "))
+        t0 = log_request_start(doc_id, len(text))
         log.info("pipeline_start", chars=len(text))
 
         # ── [1/4] Preprocessor ────────────────────────────────────────────────
@@ -265,6 +272,10 @@ class PiiMaskingPipeline:
         )
         merged = _trim_multiline_spans(merged, self._no_multiline_ids)
         merged = _trim_edge_whitespace(merged)
+        if self.label_resolver is not None:
+            # Label only (BM-185): never drops or moves a span. The trims run again because the new label may carry a no-multiline rule.
+            merged = await self.label_resolver.resolve(preprocessed.text, merged, entity_ids)
+            merged = _trim_edge_whitespace(_trim_multiline_spans(merged, self._no_multiline_ids))
 
         t3_s = time.perf_counter() - t3
         log_line(f"  input    : {len(pattern_spans) + len(ner_spans)} spans")
@@ -319,6 +330,9 @@ class PiiMaskingPipeline:
                 spans_total=len(merged),
                 language=preprocessed.language,
                 ner_model=ner_model,
+                # the slowest patterns of this request (PATTERN_STATS_TOP_N) (observability; a pattern is never skipped for being slow)
+                pattern_ms_top=[{"entity_id": e, "pattern_index": i, "ms": round(ms, 2)}
+                                for e, i, ms in sorted(timings or [], key=lambda t: -t[2])[:self._config.pattern_stats_top_n]],
             ),
         )
 

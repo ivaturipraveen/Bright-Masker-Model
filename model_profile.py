@@ -27,6 +27,7 @@ class ModelProfile:
     model_path_env: Optional[str]
     threshold: Optional[float]
     extra_entities: Optional[Path]
+    label_candidates: Optional[Path] = None      # BM-185: this model's look-alike map for the label resolver
 
     @property
     def merges_entities(self) -> bool:
@@ -57,7 +58,8 @@ def activate(env: Mapping[str, str], work_dir: Path, profiles_path: Path = DEFAU
     extra = raw.get("extra_entities")
     profile = ModelProfile(name=name, display_name=raw.get("display_name", name), badge=raw.get("badge", name),
                            model_path_env=raw.get("model_path_env"), threshold=raw.get("threshold"),
-                           extra_entities=(REPO_ROOT / extra) if extra else None)
+                           extra_entities=(REPO_ROOT / extra) if extra else None,
+                           label_candidates=(REPO_ROOT / raw["label_candidates"]) if raw.get("label_candidates") else None)
     base = Config()
     overrides: dict = {}
     if profile.model_path_env:
@@ -71,6 +73,11 @@ def activate(env: Mapping[str, str], work_dir: Path, profiles_path: Path = DEFAU
         overrides["gliner_threshold"] = float(explicit)
     elif profile.threshold is not None:
         overrides["gliner_threshold"] = float(profile.threshold)
+    explicit_map = (env.get("LABEL_RESOLVER_CANDIDATES_PATH") or "").strip()                                        # an explicit setting beats the profile
+    if explicit_map:
+        overrides["label_resolver_candidates_path"] = explicit_map
+    elif profile.label_candidates is not None:
+        overrides["label_resolver_candidates_path"] = str(profile.label_candidates)
     if profile.extra_entities is not None:
         if not profile.extra_entities.is_file():
             raise ConfigValidationError(f"profile {name}: extra_entities file {profile.extra_entities} not found")

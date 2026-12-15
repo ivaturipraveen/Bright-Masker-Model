@@ -50,7 +50,7 @@ def log_line(msg: str = "") -> None:
     print(msg, file=sys.stderr, flush=True)
 
 
-def log_request_start(req_id: str, chars: int, preview: str) -> float:
+def log_request_start(req_id: str, chars: int) -> float:
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
     log_line()
     log_line(_BAR_WIDE)
@@ -58,7 +58,6 @@ def log_request_start(req_id: str, chars: int, preview: str) -> float:
     log_line(_BAR_WIDE)
     log_line(f"  req_id  : {req_id}")
     log_line(f"  chars   : {chars:,}")
-    log_line(f'  preview : "{preview}"')
     log_line(f"  started : {now}")
     log_line(_BAR_WIDE)
     return time.perf_counter()

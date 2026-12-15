@@ -110,13 +110,13 @@ def test_new_entity_block_loads_and_keeps_the_existing_entities(temp_yaml):
     cfg = AppConfig(settings=Config(entities_config_path=temp_yaml))
     ent = cfg.entities_by_id["project_code"]
     assert len(cfg.entities) == before + 1
-    assert ent.display_name == 'Project "Code": X' and ent.patterns == [r"\bPRJ-\d{4}\b"]
+    assert ent.display_name == 'Project "Code": X' and [x.regex for x in ent.patterns] == [r"\bPRJ-\d{4}\b"]
     assert "person_name" in cfg.entities_by_id          # nothing else was disturbed
 
 
 def test_pattern_with_a_single_quote_does_not_break_the_file(temp_yaml):
-    app_mod._append_entity_to_yaml(_req(id="quote_code", pattern=r"it's-\d+"))
-    assert AppConfig(settings=Config(entities_config_path=temp_yaml)).entities_by_id["quote_code"].patterns == [r"it's-\d+"]
+    app_mod._append_entity_to_yaml(_req(id="quote_code", pattern=r"it's-\d{1,8}"))
+    assert AppConfig(settings=Config(entities_config_path=temp_yaml)).entities_by_id["quote_code"].patterns[0].regex == r"it's-\d{1,8}"
 
 
 def test_failed_append_leaves_the_file_untouched(temp_yaml, monkeypatch):
@@ -162,3 +162,30 @@ def test_endpoint_accepts_a_valid_regex(temp_yaml, monkeypatch):
     r = _post(TestClient(app_mod.app), pattern=r"PRJ-\d{4}")
     assert r.status_code == 200 and r.json()["status"] == "created"
     assert "project_code" in AppConfig(settings=Config(entities_config_path=temp_yaml)).entities_by_id
+
+
+# BM-185: the 16 patterns of review 2 that hung stdlib re although the count lint passed them
+AMBIGUOUS = [r"(?:a{1,256}){1,8}c", r"(?:a{1,32}){1,32}c", r"(?:a{1,4}){1,256}c", r"(?:a|aa){1,1000}c", r"(?:a|a){1,1000}c", r"(?:\d\d?){1,500}x",
+             r"\w{1,16384}\w{1,16384}x", r"[a-z]{1,4096}\s{0,4}[a-z]{1,4096}@", r"(?:\S{1,2}\s?){1,500}#",
+             r"(?:[^,]{0,64},?){1,16}$", r"(?:[\wÀ-ɏ]{1,2}){1,512}#", r"(?>(?:a{1,64}){1,64})b", r"(?<=x)(?:a{1,32}){1,32}c",
+             r"(?:(a)|b){1,64}(?(1)c|d){1,64}e", r"(a{1,30})\1{1,30}z"]
+
+
+@pytest.mark.parametrize("pattern", AMBIGUOUS)
+def test_endpoint_refuses_an_ambiguous_pattern(pattern, temp_yaml, monkeypatch):
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(app_mod, "_app_config", CFG)
+    monkeypatch.setattr(app_mod, "_pipeline", None)
+    before = temp_yaml.read_text(encoding="utf-8")
+    assert _post(TestClient(app_mod.app), pattern=pattern).status_code == 400
+    assert temp_yaml.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize("pattern", AMBIGUOUS)
+def test_yaml_load_refuses_an_ambiguous_pattern(pattern, tmp_path):
+    from exceptions import ConfigValidationError
+    path = tmp_path / "e.yaml"
+    import yaml
+    path.write_text(yaml.safe_dump({"entities": [{"id": "e1", "display_name": "E1", "patterns": [pattern], "masking": {"strategy": "redact", "format": "[E {n}]"}}]}), encoding="utf-8")
+    with pytest.raises(ConfigValidationError):
+        AppConfig(settings=Config(entities_config_path=path))

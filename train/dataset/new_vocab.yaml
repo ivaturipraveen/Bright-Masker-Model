@@ -1,0 +1,123 @@
+# Word lists for the new-entity generators (train_v3). Data, not code (CLAUDE.md rule 2). Changing a list => new dataset version.
+sexual_orientations: [heterosexual, straight, gay, lesbian, bisexual, pansexual, asexual, queer, homosexual, demisexual]
+marital_statuses: [single, married, divorced, widowed, separated, "in a domestic partnership", "in a civil union", engaged, "never married"]
+medical_conditions:
+  - type 2 diabetes
+  - type 1 diabetes
+  - hypertension
+  - asthma
+  - chronic obstructive pulmonary disease
+  - coronary artery disease
+  - congestive heart failure
+  - atrial fibrillation
+  - hypothyroidism
+  - hyperthyroidism
+  - rheumatoid arthritis
+  - osteoarthritis
+  - osteoporosis
+  - major depressive disorder
+  - generalized anxiety disorder
+  - bipolar disorder
+  - schizophrenia
+  - epilepsy
+  - migraine
+  - multiple sclerosis
+  - Parkinson's disease
+  - Alzheimer's disease
+  - chronic kidney disease
+  - hepatitis C
+  - HIV
+  - tuberculosis
+  - breast cancer
+  - prostate cancer
+  - lung cancer
+  - colorectal cancer
+  - melanoma
+  - leukemia
+  - lymphoma
+  - sickle cell anemia
+  - iron deficiency anemia
+  - celiac disease
+  - Crohn's disease
+  - ulcerative colitis
+  - irritable bowel syndrome
+  - gastroesophageal reflux disease
+  - psoriasis
+  - eczema
+  - lupus
+  - fibromyalgia
+  - sleep apnea
+  - obesity
+  - chronic pain
+  - post-traumatic stress disorder
+  - attention deficit hyperactivity disorder
+  - autism spectrum disorder
+  - cystic fibrosis
+  - pneumonia
+  - influenza
+  - COVID-19
+  - a fractured wrist
+  - a torn ACL
+  - a concussion
+  - a herniated disc
+  - gestational diabetes
+medical_procedures:
+  - appendectomy
+  - colonoscopy
+  - knee replacement
+  - hip replacement
+  - coronary artery bypass graft
+  - cardiac catheterization
+  - angioplasty
+  - cataract surgery
+  - LASIK surgery
+  - tonsillectomy
+  - cholecystectomy
+  - hysterectomy
+  - cesarean section
+  - mastectomy
+  - lumpectomy
+  - prostatectomy
+  - thyroidectomy
+  - spinal fusion
+  - carpal tunnel release
+  - rotator cuff repair
+  - MRI scan
+  - CT scan
+  - biopsy
+  - endoscopy
+  - bronchoscopy
+  - dialysis
+  - chemotherapy
+  - radiation therapy
+  - kidney transplant
+  - liver transplant
+  - bone marrow transplant
+  - skin graft
+  - root canal
+  - wisdom tooth extraction
+  - pacemaker implantation
+  - hernia repair
+  - gastric bypass
+  - epidural injection
+  - blood transfusion
+  - lumbar puncture
+dosage_units: [mg, mcg, g, ml, units, IU]
+dosage_amounts: [0.5, 1, 2, 2.5, 5, 10, 20, 25, 40, 50, 75, 100, 150, 200, 250, 300, 500, 800, 1000]
+dosage_frequencies: [once daily, twice daily, three times daily, every 8 hours, every 12 hours, every 6 hours as needed, at bedtime, with meals, weekly]
+trade_unions:
+  - Teamsters Local {n}
+  - UAW Local {n}
+  - SEIU Local {n}
+  - IBEW Local {n}
+  - AFSCME Local {n}
+  - United Steelworkers Local {n}
+  - Unite the Union
+  - UNISON
+  - GMB Union
+  - the National Education Association
+  - the Communications Workers of America
+  - the American Federation of Teachers
+  - Ver.di
+  - the Writers Guild of America
+union_local_range: [100, 9999]

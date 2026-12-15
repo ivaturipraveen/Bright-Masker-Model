@@ -40,14 +40,14 @@ def mk(text, start, entity_id="phone_number", source="pattern", match_length=Non
 def test_prefix_code_regex_captures_the_whole_value(entity_id, text, value):
     hits = [m.group(1) if m.lastindex else m.group()
             for p in CFG.entities_by_id[entity_id].patterns
-            for m in re.finditer(p, text, re.IGNORECASE | re.MULTILINE)]
+            for m in re.finditer(p.regex, text, re.IGNORECASE | re.MULTILINE)]
     assert value in hits
     assert value.split("-")[0] not in hits  # the bare prefix must not be the span
 
 
 def test_no_yaml_pattern_captures_only_a_code_prefix():
-    bad = [(e.id, p[:60]) for e in CFG.entities for p in e.patterns
-           if re.match(r"^(\\b)?\((?!\?)[A-Z|]+\)-\[", p)]
+    bad = [(e.id, p.regex[:60]) for e in CFG.entities for p in e.patterns
+           if re.match(r"^(\\b)?\((?!\?)[A-Z|]+\)-\[", p.regex)]
     assert bad == []
 
 

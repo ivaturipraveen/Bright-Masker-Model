@@ -1,31 +1,66 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import functools
 import re
+import threading
+import time
 
+from utils.pattern_lint import value_max_width
 from config import AppConfig
+from exceptions import LayerFailureError
 from models.schemas import DetectedSpan
 from utils.logger import get_logger
 
 log = get_logger(__name__)
 
+# One list per request, set by the orchestrator: (entity_id, pattern_index, ms) of every pattern run. The list object (not a copy)
+# travels into the worker threads, so a request only ever sees its own timings. Observability only: nothing here skips or kills a pattern.
+pattern_timings: contextvars.ContextVar[list | None] = contextvars.ContextVar("pattern_timings", default=None)
+
 
 @functools.lru_cache(maxsize=None)
-def _compiled(pattern_str: str) -> "re.Pattern[str]":
+def _compiled(pattern_str: str, case_sensitive: bool = False) -> "re.Pattern[str]":
     # re's own cache holds 512 patterns; the yaml has ~700, so without this every
-    # request recompiled all of them (~70 ms). An invalid pattern raises re.error
-    # (not cached) and is logged by the caller, as before.
-    return re.compile(pattern_str, re.IGNORECASE | re.MULTILINE)
+    # request recompiled all of them (~70 ms). The yaml is validated at load, so an invalid
+    # pattern stops the start (config.PatternSpec); nothing is skipped at request time.
+    return re.compile(pattern_str, re.MULTILINE if case_sensitive else re.IGNORECASE | re.MULTILINE)
 
 
 class PatternLayer:
+    # Process-wide counters for /health (BM-170, slow patterns); incremented from worker threads, so under a lock.
+    _counter_lock = threading.Lock()
+    presidio_errors_total = 0
+    slow_pattern_total = 0
+    bound_hit_total = 0
+
+    @classmethod
+    def _count(cls, name: str) -> None:
+        with cls._counter_lock:
+            setattr(cls, name, getattr(cls, name) + 1)
+
     def __init__(self, config: AppConfig) -> None:
         self._config = config
+        # Compile every pattern now: a bad pattern stops the start; nothing is skipped at request time.
+        default_case = config.global_config.pattern_case
+        for entity in config.entities:
+            for spec in entity.patterns:
+                _compiled(spec.regex, (spec.case or default_case) == "sensitive")
         self._analyzer = self._build_analyzer()
+        _ = (self._value_max, self._non_secret)      # build once at start, not on the first request
         self._model_recognizer_ids: frozenset[str] = (
             self._model_recognizer_ids_from(self._analyzer.registry, config.presidio_model_recognizers)
             if self._analyzer is not None else frozenset())
+
+    @functools.cached_property
+    def _non_secret(self) -> frozenset:
+        return frozenset(self._config.global_config.non_secret_words)
+
+    @functools.cached_property
+    def _value_max(self) -> dict:
+        """Real longest capture of each pattern from its parsed regex (R2-4): the bound alarm compares with this, not only with the entity cap."""
+        return {(e.id, i): value_max_width(spec.regex) for e in self._config.entities for i, spec in enumerate(e.patterns)}
 
     @staticmethod
     def _model_recognizer_ids_from(registry, class_names) -> frozenset[str]:
@@ -66,10 +101,12 @@ class PatternLayer:
         lang = language if language == self._config.presidio_language else self._config.presidio_language
 
         try:
-            results = self._analyzer.analyze(text=text, language=lang)
+            results = self._analyzer.analyze(text=text, language=lang, entities=sorted(allowed_types))   # only the recognizers whose results are used (BM-183)
         except Exception as exc:
-            log.warning("presidio_analysis_failed", error=str(exc))
-            return []
+            # Fail closed (BM-170): an empty list would read as "Presidio found nothing" and the text would go out unmasked.
+            self._count("presidio_errors_total")
+            log.error("presidio_analysis_failed", error=str(exc)[:200], error_type=type(exc).__name__)
+            raise LayerFailureError(f"presidio failed: {type(exc).__name__}") from exc
 
         from presidio_analyzer import RecognizerResult
         spans: list[DetectedSpan] = []
@@ -106,54 +143,70 @@ class PatternLayer:
 
     def _run_custom_patterns(self, text: str) -> list[DetectedSpan]:
         spans: list[DetectedSpan] = []
+        default_case = self._config.global_config.pattern_case
+        warn_ms = self._config.pattern_slow_warn_ms
+        timings = pattern_timings.get()
+        default_max = self._config.global_config.default_max_value_chars
+        prose = self._config.global_config.prose_punctuation
         for entity in self._config.entities:
             if not entity.patterns:
                 continue
             entity_cfg = self._config.entities_by_id.get(entity.id)
             if not entity_cfg:
                 continue
-            for pattern_str in entity.patterns:
-                try:
-                    for m in _compiled(pattern_str).finditer(text):
-                        if m.lastindex and m.lastindex >= 1:
-                            start, end = m.start(1), m.end(1)
-                            value = m.group(1)
-                        else:
-                            start, end = m.start(), m.end()
-                            value = m.group()
-                        if not value:
-                            continue
-                        # match_length records the FULL match (m.start..m.end)
-                        # — when the pattern is keyword-anchored
-                        # ("Insurance Policy: A12345678"), the full match
-                        # is wider than the captured value. The span merger
-                        # uses this width as a specificity tiebreaker so
-                        # keyword-anchored patterns dominate bare-format
-                        # patterns that happen to capture the same value.
-                        full_width = m.end() - m.start()
-                        spans.append(DetectedSpan(
-                            text=value,
-                            start=start,
-                            end=end,
-                            entity_id=entity.id,
-                            display_name=entity_cfg.display_name,
-                            confidence=1.0,
-                            source="pattern",
-                            match_length=full_width,
-                            detector="regex",
-                        ))
-                except re.error as exc:
-                    log.warning("custom_pattern_error",
-                                entity_id=entity.id,
-                                pattern=pattern_str[:60],
-                                error=str(exc))
+            max_value = entity.max_value_chars or default_max
+            for index, spec in enumerate(entity.patterns):
+                case = spec.case or default_case
+                t0 = time.perf_counter()
+                for m in _compiled(spec.regex, case == "sensitive").finditer(text):
+                    if m.lastindex and m.lastindex >= 1:
+                        start, end = m.start(1), m.end(1)
+                        value = m.group(1)
+                    else:
+                        start, end = m.start(), m.end()
+                        value = m.group()
+                    if not value:
+                        continue
+                    if not spec.value_ok(value, prose, self._non_secret):
+                        continue
+                    cap = min(spec.max_value_chars or max_value, self._value_max[(entity.id, index)])
+                    if len(value) >= cap and end < len(text) and not text[end].isspace():
+                        # The bounded repeat stopped here: the tail of a longer value may be left visible. Never silent (BM-174).
+                        self._count("bound_hit_total")
+                        log.error("value_at_bound", entity_id=entity.id, pattern_index=index, value_chars=len(value), max_value_chars=cap)
+                    # match_length records the FULL match (m.start..m.end)
+                    # — when the pattern is keyword-anchored
+                    # ("Insurance Policy: A12345678"), the full match
+                    # is wider than the captured value. The span merger
+                    # uses this width as a specificity tiebreaker so
+                    # keyword-anchored patterns dominate bare-format
+                    # patterns that happen to capture the same value.
+                    full_width = m.end() - m.start()
+                    spans.append(DetectedSpan(
+                        text=value,
+                        start=start,
+                        end=end,
+                        entity_id=entity.id,
+                        display_name=entity_cfg.display_name,
+                        confidence=1.0,
+                        source="pattern",
+                        match_length=full_width,
+                        detector="regex",
+                    ))
+                ms = (time.perf_counter() - t0) * 1000
+                if timings is not None:
+                    timings.append((entity.id, index, ms))
+                if ms > warn_ms:
+                    self._count("slow_pattern_total")
+                    log.warning("slow_pattern", entity_id=entity.id, pattern_index=index, ms=round(ms), chars=len(text), warn_ms=warn_ms)
         return spans
 
     def _run_all(self, text: str, language: str) -> list[DetectedSpan]:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as pool:
-            f_presidio = pool.submit(self._run_presidio, text, language)
-            f_custom = pool.submit(self._run_custom_patterns, text)
+            # run inside the caller's context copy so the per-request timing list reaches the worker threads
+            f_presidio = pool.submit(contextvars.copy_context().run, self._run_presidio, text, language)
+            f_custom = pool.submit(contextvars.copy_context().run, self._run_custom_patterns, text)
             presidio = f_presidio.result()
             custom = f_custom.result()
         all_spans = presidio + custom

@@ -26,7 +26,9 @@ from exceptions import LayerFailureError
 import model_profile
 import second_model
 from pipeline.orchestrator import PiiMaskingPipeline
+from pipeline.pattern_layer import PatternLayer
 from utils.logger import configure_logging, get_logger
+from utils.pattern_lint import lint_regex, lint_strict
 
 log = get_logger(__name__)
 
@@ -111,7 +113,6 @@ class EntityCreateRequest(BaseModel):
     gliner_label: str = ""
     policy: list[str] = ["general"]
     priority: int = 5
-    confidence_threshold: float = 0.55
     masking_format: str = "[ENTITY {n}]"
     pattern: Optional[str] = None
 
@@ -204,6 +205,10 @@ async def health():
         "spacy_model": _app_config.spacy_model_name,
         "entities_loaded": len(_app_config.entities),
         "ner_threshold": _app_config.gliner_threshold,
+        # counters since process start (BM-170, slow patterns): non-zero means look at the ERROR / WARNING logs
+        "presidio_errors_total": PatternLayer.presidio_errors_total,
+        "slow_pattern_total": PatternLayer.slow_pattern_total,
+        "bound_hit_total": PatternLayer.bound_hit_total,
     }
 
 
@@ -243,7 +248,6 @@ def _load_entity_registry() -> dict:
 
     global_cfg = data.get("global", {})
     active_policies: set[str] = set(global_cfg.get("enabled_policies") or [])
-    default_threshold = float(global_cfg.get("default_confidence_threshold", 0.85))
 
     entities_out: list[dict] = []
     for raw in data.get("entities") or []:
@@ -251,10 +255,6 @@ def _load_entity_registry() -> dict:
         masking = raw.get("masking") or {}
         enabled = bool(raw.get("enabled", True))
         policy_ok = not active_policies or bool(set(policies) & active_policies)
-        threshold = raw.get("confidence_threshold")
-        if threshold is None:
-            threshold = default_threshold
-
         entities_out.append({
             "id": raw.get("id", ""),
             "display_name": raw.get("display_name", ""),
@@ -264,7 +264,6 @@ def _load_entity_registry() -> dict:
             "priority": raw.get("priority", 5),
             "enabled": enabled,
             "is_active": enabled and policy_ok,
-            "confidence_threshold": threshold,
             "gliner_label": raw.get("gliner_label"),
             "has_pattern": bool(raw.get("patterns")),
             "has_presidio": bool(raw.get("presidio_type")),
@@ -293,7 +292,7 @@ def _load_entity_registry() -> dict:
 
 @app.get("/entities")
 async def list_entities():
-    return _load_entity_registry()
+    return await asyncio.to_thread(_load_entity_registry)      # parses the yaml: not on the event loop (BM-189)
 
 
 def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
@@ -317,7 +316,6 @@ def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
     lines.append(f"  policy: [{', '.join(q(p) for p in req.policy)}]")
     lines.append("  enabled: true")
     lines.append(f"  priority: {req.priority}")
-    lines.append(f"  confidence_threshold: {req.confidence_threshold}")
     lines.append(f"  gliner_label: {q(label)}")
     if req.pattern:
         lines.append("  patterns:")
@@ -390,6 +388,11 @@ async def create_entity(req: EntityCreateRequest):
             re.compile(req.pattern, re.IGNORECASE | re.MULTILINE)
         except re.error as exc:
             raise HTTPException(400, f"invalid regex pattern: {exc}")
+        # Same linear-time rule as the startup lint, so a saved pattern can never stop the next start (BM-149).
+        g = _app_config.global_config
+        problems = lint_regex(req.pattern, g.pattern_max_width, g.pattern_nested_product_max) + lint_strict(req.pattern)   # client patterns are untimed: strict (BM-185)
+        if problems:
+            raise HTTPException(400, "pattern rejected: " + "; ".join(problems))
 
     try:
         await asyncio.to_thread(_save_entity, req)
@@ -462,13 +465,17 @@ async def api_config():
 _inflight = 0   # /mask requests being processed or waiting; only touched on the event loop, so no lock is needed
 
 
+def _reject_if_full(limit: int) -> None:
+    if limit > 0 and _inflight >= limit:
+        raise HTTPException(429, "masker is busy, retry shortly", headers={"Retry-After": str(_retry_after_sec())})
+
+
 @asynccontextmanager
 async def _admit(limit: int):
     """Bound how many requests wait for the model (BM-141). Over the limit: 429 now, not a minute of queueing.
     limit <= 0 means unlimited (the old behaviour)."""
     global _inflight
-    if limit > 0 and _inflight >= limit:
-        raise HTTPException(429, "masker is busy, retry shortly", headers={"Retry-After": str(_retry_after_sec())})
+    _reject_if_full(limit)
     _inflight += 1
     try:
         yield
@@ -616,13 +623,15 @@ async def mask_text_stream(request: MaskRequest):
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
     selected = _resolve_entity_selection(request)
+    _reject_if_full(_max_inflight())          # a real 429 before the stream starts (BM-162); the slot itself is taken in _run
     queue: asyncio.Queue = asyncio.Queue()
     result_holder: list = []
     error_holder: list = []
 
     async def _run() -> None:
         try:
-            res = await _pipeline.process(request.text, progress_queue=queue, entity_ids=selected)
+            async with _admit(_max_inflight()):
+                res = await _pipeline.process(request.text, progress_queue=queue, entity_ids=selected)
             result_holder.append(res)
         except Exception as exc:
             error_holder.append(exc)

@@ -7,12 +7,14 @@ profiles:
     display_name: urchade GLiNER fine-tuned
     badge: urchade GLiNER · local
     # No overrides: model path, threshold and entity list come from the normal settings (FINE_TUNED_MODEL_PATH, GLINER_THRESHOLD, entities_config.yaml).
+    label_candidates: data/label_candidates/urchade.json   # BM-185 look-alike map for the label resolver (used only when LABEL_RESOLVER_ENABLED=1)
   nvidia:
     display_name: NVIDIA GLiNER fine-tuned
     badge: NVIDIA GLiNER · local
     model_path_env: NVIDIA_MODEL_PATH        # weights are not in the repo; startup fails if this is unset or not a folder
     threshold: 0.3                           # chosen on the calibration half of the validation set; GLINER_THRESHOLD in the environment overrides it
     extra_entities: entities_extra_nvidia.yaml   # the 36 added entities (+ their regex), merged onto entities_config.yaml at startup
+    label_candidates: data/label_candidates/nvidia.json   # BM-185 look-alike map (ids of the 141-entity list)
 
 # What the service runs (BM-142). Choose with MODEL_MODE; unset = the settings above and SECOND_MODEL_* exactly as before.
 #   urchade  urchade only                      nvidia  NVIDIA only (needs NVIDIA_MODEL_PATH)

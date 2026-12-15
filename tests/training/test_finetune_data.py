@@ -3,7 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 
-SPEC = importlib.util.spec_from_file_location("finetune_script", Path(__file__).resolve().parent.parent / "train" / "finetune.py")
+SPEC = importlib.util.spec_from_file_location("finetune_script", Path(__file__).resolve().parents[2] / "train" / "finetune.py")
 ft = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ft)          # module level is imports and constants only; gliner/torch load inside run_training
 

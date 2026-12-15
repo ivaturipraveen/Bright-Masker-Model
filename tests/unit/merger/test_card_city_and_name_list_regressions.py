@@ -23,7 +23,7 @@ def span(text, full, entity_id, start=None):
 def hits(entity_id, text):
     return [m.group(1) if m.lastindex else m.group()
             for p in CFG.entities_by_id[entity_id].patterns
-            for m in re.finditer(p, text, re.IGNORECASE | re.MULTILINE)]
+            for m in re.finditer(p.regex, text, re.IGNORECASE | re.MULTILINE)]
 
 
 # ── BM-090: a card must not leak because the relabel runs before the selection filter ──

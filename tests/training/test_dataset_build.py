@@ -7,7 +7,6 @@ from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "train" / "dataset"))
 from build_dataset import ROOT, BuildError, _model_limits, _read_nemotron, build, load_config, verify_dataset  # noqa: E402
 from dataset_core import tokenize  # noqa: E402
 
@@ -74,7 +73,7 @@ def test_dev_uses_templates_never_seen_in_train(built):
 
 def test_no_test_text_in_training_rows(built):
     _, _, train, dev = built
-    v1 = {json.loads(l)["text"] for l in (ROOT / "Testing/validation_v1.jsonl").read_text(encoding="utf-8").splitlines()}
+    v1 = {json.loads(l)["text"] for l in (ROOT / "tests/fixtures/validation_v1.jsonl").read_text(encoding="utf-8").splitlines()}
     assert not v1 & {r["text"] for r in train + dev}
 
 
@@ -82,7 +81,14 @@ def test_manifest_records_reproducibility_facts(built):
     out, m, _, _ = built
     for name, sha in m["file_sha256"].items():
         assert hashlib.sha256((out / name).read_bytes()).hexdigest() == sha
-    assert m["masker_repo"]["commit"] != "unknown" and "entities_config.yaml" in m["inputs_sha256"] and m["seed"]
+    # a real commit is recorded inside a git checkout; "unknown" is the honest value in a plain export (BM-059)
+    assert (m["masker_repo"]["commit"] != "unknown") == (ROOT / ".git").exists()
+    assert "entities_config.yaml" in m["inputs_sha256"] and m["seed"]
+
+
+def test_commit_is_unknown_outside_a_git_checkout(tmp_path):
+    from train.dataset.build_dataset import _git
+    assert _git(tmp_path, "rev-parse", "HEAD") == "unknown"
 
 
 def test_build_is_deterministic(built, tmp_path):

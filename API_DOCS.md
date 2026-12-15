@@ -358,7 +358,6 @@ Returns the full entity registry with category metadata — useful for building 
       "priority": 3,
       "enabled": true,
       "is_active": true,
-      "confidence_threshold": 0.85,
       "gliner_label": "person_name",
       "has_pattern": false,
       "has_presidio": true,
@@ -405,7 +404,6 @@ Add a new custom entity type at runtime — no server restart required.
   "gliner_label": "employee badge number",
   "policy": ["general"],
   "priority": 5,
-  "confidence_threshold": 0.70,
   "masking_format": "[BADGE {n}]",
   "pattern": "EMP-\\d{5}"
 }
@@ -419,7 +417,6 @@ Add a new custom entity type at runtime — no server restart required.
 | `gliner_label` | `string` | | Label string passed to GLiNER (defaults to `display_name`) |
 | `policy` | `string[]` | | One or more of: `hipaa`, `pci_dss`, `general`, `law_enforcement`, `transportation` |
 | `priority` | `int` | | 1 (highest) to 10. Resolves overlapping spans. Default `5` |
-| `confidence_threshold` | `float` | | Override global threshold (0.0–1.0). Default `0.55` |
 | `masking_format` | `string` | | Token template. `{n}` = sequential counter. Default `[ENTITY {n}]` |
 | `pattern` | `string` | | Optional regex, matched case-insensitively. Capturing group = the PII value. An invalid regex is rejected with `400`. |
 

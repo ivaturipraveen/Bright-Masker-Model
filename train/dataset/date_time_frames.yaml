@@ -1,0 +1,229 @@
+# Date / clock-time rows for train_v3e. Policy (owner, 2026-12-14): ALL real calendar dates (day+month, month+year, full dates, any common format) and ALL clock times
+# are PII to mask: entities date_general, time_of_day, date_time_stamp. (date_of_birth and clinical_date keep priority where the context says birth / clinical: no frame
+# here uses such a context.) NOT PII and therefore untagged hard negatives: durations, bare years used as labels, versions, page ranges, part numbers, ratios, scores.
+# Tagging convention: the value, not its keyword. Every frame holds exactly one {value}; formats are tokens expanded by train/dataset/v3e_rows.py:
+#   date: {Y} {YY} {m} {mm} {d} {dd} {Month} {Mon} {Wd} {Wdabbr} {ord}   time: {H} {HH} {h12} {hh12} {MM} {SS} {AP} {ap} {dotap}   {i:lo-hi[:width]}  {pick:list}
+# Change a value => new dataset version. Values are generated, none is copied from a test set.
+years: {min: 1995, max: 2031}
+ordinal_suffixes: {default: th, 1: st, 2: nd, 3: rd, teen: th}       # 11th, 12th, 13th use `teen`
+lang:
+  en:
+    months: [January, February, March, April, May, June, July, August, September, October, November, December]
+    months_abbr: [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+    weekdays: [Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday]
+    weekdays_abbr: [Mon, Tue, Wed, Thu, Fri, Sat, Sun]
+  fr:
+    months: [janvier, février, mars, avril, mai, juin, juillet, août, septembre, octobre, novembre, décembre]
+    months_abbr: [janv., févr., mars, avr., mai, juin, juil., août, sept., oct., nov., déc.]
+    weekdays: [lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche]
+    weekdays_abbr: [lun., mar., mer., jeu., ven., sam., dim.]
+  de:
+    months: [Januar, Februar, März, April, Mai, Juni, Juli, August, September, Oktober, November, Dezember]
+    months_abbr: [Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sept., Okt., Nov., Dez.]
+    weekdays: [Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag]
+    weekdays_abbr: [Mo., Di., Mi., Do., Fr., Sa., So.]
+  es:
+    months: [enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre]
+    months_abbr: [ene., feb., mar., abr., may., jun., jul., ago., sept., oct., nov., dic.]
+    weekdays: [lunes, martes, miércoles, jueves, viernes, sábado, domingo]
+    weekdays_abbr: [lun., mar., mié., jue., vie., sáb., dom.]
+lists:
+  tz: [UTC, EST, PST, CST, GMT, CET, IST, EDT, PDT, BST]
+  offset: ["Z", "+01:00", "-05:00", "+05:30", "+00:00", "-08:00", "+02:00"]
+  product: [Orion, Atlas, Nimbus, Vertex, Helix, Lumen, Quartz, Pioneer, Summit, Beacon]
+  topic: [Market Forecast, Annual Report, Budget Review, Industry Outlook, Sales Summary, Roadmap, Trends Report]
+  unit: [hours, minutes, days, weeks, months]
+  activity: [workout, meeting, drive, flight, training session, hike, surgery recovery, lecture]
+  score_word: [ratio, win rate, odds, split]
+formats:
+  date_general:
+    - {fmt: "{Y}-{mm}-{dd}"}
+    - {fmt: "{Y}-{mm}-{dd}"}
+    - {fmt: "{mm}/{dd}/{Y}"}
+    - {fmt: "{m}/{d}/{Y}"}
+    - {fmt: "{m}/{d}/{YY}"}
+    - {fmt: "{dd}/{mm}/{Y}"}
+    - {fmt: "{dd}.{mm}.{Y}", langs: [en, de]}
+    - {fmt: "{dd}-{mm}-{Y}"}
+    - {fmt: "{Y}/{mm}/{dd}"}
+    - {fmt: "{Month} {d}, {Y}"}
+    - {fmt: "{Month} {d}, {Y}"}
+    - {fmt: "{Mon} {d}, {Y}"}
+    - {fmt: "{Mon} {d}"}
+    - {fmt: "{d} {Month} {Y}", langs: [en, fr, de, es]}
+    - {fmt: "{d} {Mon} {Y}", langs: [en, fr, de]}
+    - {fmt: "{dd}-{Mon}-{Y}"}
+    - {fmt: "{d} {Month}", langs: [en, fr, es]}
+    - {fmt: "{Month} {d}"}
+    - {fmt: "{ord} of {Month}"}
+    - {fmt: "{Month} {ord}, {Y}"}
+    - {fmt: "the {ord} of {Month} {Y}"}
+    - {fmt: "{Wd}, {Month} {d}, {Y}"}
+    - {fmt: "{Wd} {d} {Month}"}
+    - {fmt: "{Wdabbr}, {d} {Mon} {Y}"}
+    - {fmt: "{Wd} {d} {Month} {Y}", langs: [fr, es]}
+    - {fmt: "{Wd}, {d}. {Month} {Y}", langs: [de]}
+    - {fmt: "{d} de {Month} de {Y}", langs: [es]}
+    - {fmt: "{Month} {Y}", langs: [en, fr, de, es]}
+    - {fmt: "{Mon} {Y}"}
+    - {fmt: "{Month} {Y}"}
+  time_of_day:
+    - {fmt: "{h12}:{MM} {AP}"}
+    - {fmt: "{h12}:{MM} {AP}"}
+    - {fmt: "{h12}:{MM} {ap}"}
+    - {fmt: "{h12}:{MM}{ap}"}
+    - {fmt: "{h12}{ap}"}
+    - {fmt: "{h12} {AP}"}
+    - {fmt: "{h12}:{MM} {dotap}"}
+    - {fmt: "{HH}:{MM}"}
+    - {fmt: "{HH}:{MM}"}
+    - {fmt: "{H}:{MM}"}
+    - {fmt: "{HH}:{MM}:{SS}"}
+    - {fmt: "{HH}:{MM}:{SS}.{i:0-999:3}"}
+    - {fmt: "{h12}:{MM}:{SS} {AP}"}
+    - {fmt: "{HH}:{MM} {pick:tz}"}
+    - {fmt: "{h12}:{MM} {AP} {pick:tz}"}
+    - {fmt: "{HH}:{MM}:{SS} {pick:tz}"}
+    - {fmt: "{HH}:{MM}:{SS}{pick:offset}"}
+    - {fmt: "{HH}h{MM}"}
+    - {fmt: "{HH}:{MM} hrs"}
+  date_time_stamp:
+    - {fmt: "{Y}-{mm}-{dd} {HH}:{MM}:{SS}"}
+    - {fmt: "{Y}-{mm}-{dd} {HH}:{MM}:{SS}"}
+    - {fmt: "{Y}-{mm}-{dd}T{HH}:{MM}:{SS}"}
+    - {fmt: "{Y}-{mm}-{dd}T{HH}:{MM}:{SS}{pick:offset}"}
+    - {fmt: "{Y}-{mm}-{dd}T{HH}:{MM}:{SS}.{i:0-999:3}Z"}
+    - {fmt: "{Y}-{mm}-{dd} {HH}:{MM}"}
+    - {fmt: "{mm}/{dd}/{Y} {h12}:{MM} {AP}"}
+    - {fmt: "{m}/{d}/{Y} {HH}:{MM}"}
+    - {fmt: "{dd}/{mm}/{Y} {HH}:{MM}:{SS}"}
+    - {fmt: "{dd}.{mm}.{Y} {HH}:{MM}"}
+    - {fmt: "{Month} {d}, {Y} at {h12}:{MM} {AP}"}
+    - {fmt: "{Mon} {d}, {Y} {h12}:{MM} {AP}"}
+    - {fmt: "{d} {Mon} {Y} {HH}:{MM}"}
+    - {fmt: "{d} {Mon} {Y} {HH}:{MM}:{SS} {pick:tz}"}
+    - {fmt: "{Wdabbr}, {d} {Mon} {Y} {HH}:{MM}:{SS} GMT"}
+    - {fmt: "{Wd}, {Month} {d} at {h12}:{MM} {AP}"}
+    - {fmt: "{Month} {ord}, {Y}, {HH}:{MM}"}
+frames:
+  date_general:
+    - "Invoice date: {value}"
+    - "Invoice issued on {value}; payment is due within the agreed terms."
+    - "Due date - {value}"
+    - "Your order shipped on {value}."
+    - "The contract was signed on {value} by both parties."
+    - "Meeting scheduled for {value} in the main conference room."
+    - "Lease start: {value}"
+    - "Policy effective {value}"
+    - "Date of issue: {value}"
+    - "Appointment scheduled for {value}; please arrive ten minutes early."
+    - "Follow-up appointment on {value}."
+    - "Delivery expected {value}."
+    - "Date: {value}"
+    - "Payment received on {value}, thank you."
+    - "Hi team, the offsite is booked for {value}."
+    - "Subject: Reminder about {value}"
+    - "Posted on {value} by the administrator."
+    - "| Order placed | {value} |"
+    - "| Start date | {value} | Status | Active |"
+    - "{value} - payment confirmed"
+    - "Account opened {value}."
+    - "see you on {value}!"
+    - "lol can we move it to {value}?"
+    - "Event takes place on {value}, doors open early."
+    - "Last updated: {value}"
+    - "Termination notice effective {value}."
+    - "Order #{i:1000-99999} was cancelled on {value}."
+    - "The warranty expires on {value}."
+    - "Return the form no later than {value}."
+    - "Report period ending {value}"
+  time_of_day:
+    - "The call started at {value}."
+    - "Pickup is scheduled at {value} sharp."
+    - "Doors open at {value}."
+    - "| Check-in | {value} |"
+    - "| Shift | Start {value} |"
+    - "Reminder: stand-up at {value} tomorrow."
+    - "Alarm set for {value}."
+    - "Time: {value}"
+    - "Meeting at {value}"
+    - "Dinner reservation for four at {value}."
+    - "The flight departs at {value} from gate {i:1-60}."
+    - "hey, are we still on for {value}?"
+    - "Please call me back around {value}."
+    - "Door badge scan recorded at {value}."
+    - "Surveillance shows the vehicle leaving at {value}."
+    - "Appointment time: {value}"
+    - "Office hours end at {value} on weekdays."
+    - "Last login at {value} from a new device."
+    - "The webinar begins at {value} and runs for {i:2-90} {pick:unit}."
+    - "Clock-in: {value}"
+    - "Delivery window closes at {value}."
+    - "arrived at {value}, left shortly after"
+    - "Package scanned at the depot at {value}."
+    - "Call logged at {value} by the front desk."
+  date_time_stamp:
+    - "[{value}] INFO service started"
+    - "{value} ERROR connection refused by upstream host"
+    - "Timestamp: {value}"
+    - "Last modified: {value}"
+    - "Created at {value} by the system."
+    - "Order placed on {value}."
+    - "Email sent {value}"
+    - "| Event | Logged at |\n| login | {value} |"
+    - "Message received: {value}"
+    - "Ticket opened {value} and assigned to the support queue."
+    - "Transaction completed at {value}."
+    - "Signed in on {value} from a new browser."
+    - "Backup finished {value} without errors."
+    - "Sent: {value}"
+    - "Updated {value} (automatic sync)."
+    - "audit: record viewed {value}"
+    - "Date/Time: {value}"
+    - "The incident was reported on {value}."
+    - "Payment authorised {value}, reference pending."
+    - "user clicked the link at {value}"
+    - "Session started {value}"
+    - "Received on {value} via the web form."
+negative_frames:
+  # bare years as labels / titles
+  - "{Y} {pick:topic}"
+  - "{Y} Market Forecast for {pick:product} Devices"
+  - "Annual Report {Y}"
+  - "Annual Budget {Y} summary table"
+  - "Fiscal Year FY{YY} planning guide"
+  - "Tax Year {Y} instructions"
+  - "Copyright {Y} {pick:product} Systems, all rights reserved."
+  - "Strategy {Y}-{YY} overview"
+  - "{pick:product} {Y} edition, new features"
+  # versions
+  - "Release v{i:1-9}.{i:0-20}.{i:0-40} is now available."
+  - "Upgrade {pick:product} to version {i:1-9}.{i:0-20}.{i:0-40} before the rollout."
+  - "Python {i:3-3}.{i:8-13} is required."
+  - "build {i:1-9}.{i:0-9}.{i:0-99}-rc{i:1-5}"
+  # page ranges, sections
+  - "See pages {i:1-300}-{i:301-480} for details."
+  - "Read pages {i:1-300}-{i:301-480} before the next session."
+  - "Refer to Section {i:1-9}.{i:1-9}.{i:1-9} of the manual."
+  - "Chapter {i:1-30}, page {i:1-400}"
+  # part numbers
+  - "Order spare PN-{i:10000-99999} from the catalogue."
+  - "Replacement bracket PN-{i:10000-99999} and PN-{i:10000-99999}"
+  - "Part {L}{i:1000-9999}-{L} is out of stock."
+  - "Catalogue item {L}{L}-{i:1000-99999}, pack of {i:2-24}"
+  # durations
+  - "The {pick:activity} lasted {i:2-90} hours."
+  - "Estimated duration: {i:15-90} minutes."
+  - "a {i:15-90}-minute {pick:activity}"
+  - "Please allow {i:2-14} days for processing."
+  - "He has worked here for {i:2-30} years and {i:1-11} months."
+  - "Average response time is {i:2-59} minutes."
+  - "the trial period is {i:7-90} days"
+  - "Valid for {i:1-24} months from purchase."
+  - "The {pick:activity} ran for {i:1-9} hours {i:1-59} minutes."
+  # ratios, scores
+  - "Aspect ratio {i:3-21}:{i:3-21}"
+  - "The mix ratio of {i:1-9}:{i:1-9} gives the best finish."
+  - "Final score {i:0-9}:{i:0-9}"
+  - "Current {pick:score_word} is {i:1-9}:{i:1-9}."
+  - "Odds were {i:1-9}:{i:1-9} against."

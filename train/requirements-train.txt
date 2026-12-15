@@ -1,9 +1,9 @@
-# Training-only dependencies
-# torch is NOT listed here — on RunPod it is pre-installed with CUDA support.
-# Installing torch via pip would overwrite it with a CPU-only version.
+# Training-only dependencies (BM-088: exact versions of the tested run; the label-sampling analysis relies on gliner 0.2.30)
+# torch is NOT listed here: on RunPod it is pre-installed with CUDA support. Installing torch via pip would overwrite it with a CPU-only version.
+# Always keep `pip freeze` of the run (the run record also stores library versions).
 pyyaml>=6.0
 faker>=24.0
-gliner>=0.2
-transformers>=4.40
-accelerate>=0.26.0
+gliner==0.2.30
+transformers==5.22.2
+accelerate==1.16.0   # the version used in the Mac smoke test (2026-12-10)
 pyarrow>=14.0        # reads the Nemotron-PII parquet in train/build_dataset.py

@@ -10,8 +10,8 @@ paths:                       # relative to the repo root unless absolute
   generator_module: train/generate_data.py   # read-only reuse of ENTITY_DEFS value generators and templates
   nemotron_train: train/data/raw/nemotron_train.parquet                            # Nemotron-PII *train* split (CC BY 4.0); v1 test used the *test* split
   test_sets:                                                                   # never trained on; used by the contamination guard
-    validation_v1: Testing/validation_v1.jsonl
-    validation_100: Testing/validation_dataset.csv
+    validation_v1: tests/fixtures/validation_v1.jsonl
+    validation_100: tests/fixtures/validation_dataset.csv
   model_config: models/pii_gliner/gliner_config.json                   # max_len / max_width limits are read from here
   negatives_yaml: train/dataset/negatives.yaml
   out_dir: train/data/train_v2

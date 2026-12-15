@@ -1,0 +1,54 @@
+# Recipe "train_v3e" = train_v3d plus the fixes for its measured weaknesses (evidence: masker-eval/v5/RCA_degraded_labels_2026-12-14.md, MODEL_SELECTION_REPORT_NVIDIA_vs_URCHADE.md):
+#  a) durations tagged as `time` (Nemotron's `time` spans hold "30 minutes", "2 hours", "net 30 days": removed by a span filter, duration_patterns.yaml) + clock-time positives + duration hard negatives
+#  b) `date_general` precision 0.22 (Nemotron's `date` spans hold form labels, blanks and bare years: removed by date_label_patterns.yaml) + date / time / timestamp rows in many formats
+#     and locales (date_time_frames.yaml) + hard negatives (bare years as titles, versions, page ranges, part numbers, ratios)
+#  c) weak new entities: occupation_title, employment_status, unique_id hard negatives and database_connection_string contexts (weak_entity_contexts.yaml)
+#  d) first / last name misses outside Nemotron text: court-case, legal, form and table contexts (name_contexts.yaml)
+# Policy (owner, 2026-12-14): ALL real calendar dates and ALL clock times are PII; durations, bare years as labels, versions, page ranges, part numbers, ratios and scores are not.
+# The template-repeated sources of v3d are cut by about what the new sources add, so the total (GPU time) stays within about 10% of v3d (68,700 rows).
+# Everything not listed here is inherited from config_v3d.yaml. Change a value => new dataset version.
+extends: config_v3d.yaml
+version: train_v3e
+seed: 20261214
+reference_date: 2026-12-14
+paths:
+  out_dir: train/data/train_v3e
+  test_sets:                         # replaces the inherited mapping: the old key validation_v2 pointed at a file that no longer exists. The build fails if any listed file is missing.
+    _replace: true
+    validation_v1: tests/fixtures/validation_v1.jsonl
+    validation_100: tests/fixtures/validation_dataset.csv
+    validation: validation/validation.jsonl            # the current exam set (relative to the repo root; git-ignored, local only)
+guard:
+  value_max_test_rows: 3             # the exact-value rule only blocks values found in at most this many test rows. The current validation set repeats vocabulary ("Christian", "high school",
+                                     # "divorced") in dozens of rows, which with the v3d rule dropped most closed-vocabulary rows (replay education_level / religious_belief / sexuality / tax_id fell below 100). The 6-gram rule is unchanged.
+  value_rule_exempt_sources: [nemotron, replay]   # the exact-value rule dropped 83% of the Nemotron education_level rows ("high school", "some college" are vocabulary, they appear as a span in a few
+                                     # validation rows); Nemotron text is NVIDIA's own disjoint split, and the exact-text and 6-gram checks still apply to these rows
+  max_dropped_fraction: 0.04         # v3d 0.02. Measured 2.0-2.2% on the current 8k-row validation set: 86% of the drops are Faker first / last names (names:value, ctx_names:value) that equal a name
+                                     # in the larger validation set by coincidence (a closed pool of ~1,000 surnames against ~8,000 rows). The generators do not read the validation set.
+  ngram_exempt_sources: [nemotron]   # validation.jsonl holds 1,465 rows from Nemotron; their boilerplate matches Nemotron TRAIN rows by construction (same generator, disjoint documents),
+                                     # and the 6-gram rule dropped ~46% of the education_level / religious_belief rows (measured 2026-12-14). These rows still feed the exact-text check and the value rule.
+training_negatives:
+  source_hints:                      # hard-negative sources get the labels they contrast with as explicit negative types
+    weak_neg: [occupation_title, employment_status, unique_id]
+    dt_neg: [date_general, time_of_day, date_time_stamp]
+v3e:
+  span_filters:
+    - {labels: [nv:time, time_of_day], file: train/dataset/duration_patterns.yaml}
+    - {labels: [nv:date, date_general], file: train/dataset/date_label_patterns.yaml}
+  date_time:
+    file: train/dataset/date_time_frames.yaml
+    positives: {date_general: 2400, time_of_day: 1800, date_time_stamp: 1300}
+    negatives: 2000
+  weak_entities:
+    file: train/dataset/weak_entity_contexts.yaml
+    negatives: 1200                  # distinct texts are bounded by the frames x lists (duplicates are dropped and counted)
+    positives: {database_connection_string: 400}
+  name_contexts: {file: train/dataset/name_contexts.yaml, train: 2400, dev: 150}
+new_entities:
+  name_rows: {train: 1200, dev: 400, parts_share: 0.5}       # v3d 2500: the new name contexts replace part of the template-repeated name rows
+quotas:
+  multi_entity_docs: 4000            # v3d 6000
+  long_documents: 2200               # v3d 3000
+negatives:
+  composed_sentences: 4200           # v3d 6000: the new hard negatives replace part of the composed ones (4200 keeps the negative share above the 0.15 floor)
+  mixed_pii_with_keyword: 2800       # v3d 4000

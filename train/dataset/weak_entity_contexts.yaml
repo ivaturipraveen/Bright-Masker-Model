@@ -1,0 +1,91 @@
+# Hard negatives and extra contexts for the weak new entities of train_v3d (measured 2026-12-14, MODEL_SELECTION_REPORT): occupation_title precision 0.16
+# (generic role words in forms: "Service Team", "Dear Sir"), employment_status 0.23, unique_id 0.28, database_connection_string recall 0.19.
+# negatives: untagged sentences with NO value (generic team / department names, salutations, empty form fields, the word "unique" in ordinary use).
+# positive_frames: contexts around a REAL value; the value comes from positive_values (templates, varied schemes and shapes) when present, else from the entity generator.
+# Tokens: {pick:list} {i:lo-hi[:width]} {r:n} {L}. Change a value => new dataset version.
+lists:
+  team: [Service Team, Support Team, Sales Team, Customer Success Team, Billing Department, Human Resources, Engineering Team, Operations Team, Accounts Team, Marketing Team, Help Desk, Legal Department, Admissions Office, Facilities Team]
+  salutee: [Sir, Madam, Sir or Madam, Sir/Madam, Customer, Valued Customer, Team, Hiring Manager, All, Colleagues, Applicant]
+  field: [Occupation, Job title, Position, Employment status, Employer, Current role, Profession]
+  option: [employed, unemployed, self-employed, retired, student, homemaker]
+  unique_thing: [selling point, visitors, users, identifier, ID, key, constraint, feature, experience, design, challenge, opportunity]
+  status_thing: [Order, Ticket, Job, Payment, Shipment, Build, Invoice, Request, Deployment]
+  status_word: [open, closed, pending, shipped, queued, running, failed, approved, on hold]
+  scheme: [postgresql, mysql, postgres, mariadb, mongodb, sqlserver, oracle, mssql]
+  dbuser: [admin, app_user, root, svc_reports, etl, readonly, dbadmin, backend]
+  dbhost: [localhost, db, postgres, mysql, prod, database, dbserver, mongo, primary, replica]
+  dbname: [users, orders, customers, billing, analytics, inventory, hr_data, appdb]
+negatives:
+  - "Dear {pick:salutee},"
+  - "Dear {pick:salutee}, thank you for contacting us."
+  - "Hello {pick:salutee}, please find the attached document."
+  - "Regards, {pick:team}"
+  - "Thanks, the {pick:team}"
+  - "Please contact the {pick:team} for help with your request."
+  - "Forward this to the {pick:team} before Friday."
+  - "Reply from {pick:team}: your ticket has been received."
+  - "Sent by the {pick:team} on behalf of the company."
+  - "Submit the form to the {pick:team}."
+  - "{pick:field}: ______________"
+  - "{pick:field}: (optional)"
+  - "{pick:field}: [select one]"
+  - "{pick:field}: ____ (please print)"
+  - "{pick:field} (leave blank if not applicable)"
+  - "The {pick:field} field is required before you can submit the form."
+  - "Employment status (check one): {pick:option} / {pick:option} / {pick:option}"
+  - "Choose your employment status from the dropdown list."
+  - "We are hiring! Apply today to join the {pick:team}."
+  - "{pick:status_thing} status: {pick:status_word}"
+  - "{pick:status_thing} {i:1000-99999} status is {pick:status_word}."
+  - "Our unique {pick:unique_thing} is the battery life."
+  - "Every record needs a unique {pick:unique_thing}."
+  - "Unique {pick:unique_thing} this month: {i:1000-99999}"
+  - "The unique {pick:unique_thing} field cannot be left empty."
+  - "Unique ID: (auto-generated on save)"
+  - "Unique identifier: not assigned yet"
+  - "Make sure the key is unique across all tables."
+  - "This is a unique opportunity for the whole {pick:team}."
+  - "The {pick:team} meets every Monday."
+  - "Hi {pick:salutee}, thanks for reaching out to the {pick:team}."
+  - "Dear {pick:salutee}, I am writing on behalf of the {pick:team}."
+  - "To: {pick:team}\nSubject: ticket {i:1000-99999} update"
+  - "Escalated to the {pick:team}; a reply is expected within the week."
+  - "Best regards, {pick:team}, ext. {i:100-999}"
+  - "Open positions in the {pick:team}: {i:1-12}"
+  - "Tick one box for {pick:field}: [ ] {pick:option}  [ ] {pick:option}"
+  - "Section {i:1-9}: {pick:field} (required for loan applications)"
+  - "{pick:field} not collected at this stage."
+  - "The {pick:team} will review the {pick:field} section next quarter."
+  - "{pick:status_thing} {i:1000-99999} moved to {pick:status_word} by the {pick:team}."
+  - "Unique {pick:unique_thing} count: {i:100-99999} ({i:1-9} new this week)"
+  - "{pick:team} handbook, page {i:1-120}: how every {pick:unique_thing} is validated."
+  - "Why a unique {pick:unique_thing} matters for the {pick:team}."
+  - "Ask the {pick:team} whether the {pick:field} is mandatory."
+positive_frames:
+  database_connection_string:
+    - "Connection string: {value}"
+    - "DATABASE_URL={value}"
+    - "export DATABASE_URL=\"{value}\""
+    - "spring.datasource.url={value}"
+    - "The service reads {value} from the environment."
+    - "Hard-coded credentials found in the repo: {value}"
+    - "Ops note: rotate the password in {value} today."
+    - "db_uri: {value}"
+    - "\"connectionString\": \"{value}\""
+    - "Use {value} to reach the replica."
+    - "Leaked DSN in the build log: {value}"
+    - "Please update the config file with {value} before the release."
+    - "# production datasource\nurl = {value}"
+    - "mongo.uri={value}"
+    - "SQLALCHEMY_DATABASE_URI = '{value}'"
+positive_values:                    # every value must fit the model's 12-token span width, punctuation counted as tokens (measured: the first draft, with ports and dotted hosts, passed 0-40%)
+  database_connection_string:
+    - "{pick:scheme}://{pick:dbuser}:{r:10}@{pick:dbhost}/{pick:dbname}"
+    - "{pick:scheme}://{pick:dbuser}:{r:8}@{pick:dbhost}/{pick:dbname}"
+    - "{pick:scheme}://{pick:dbuser}@{pick:dbhost}/{pick:dbname}"
+    - "mongodb://{pick:dbuser}:{r:12}@{pick:dbhost}/{pick:dbname}"
+    - "jdbc:{pick:scheme}://{pick:dbhost}/{pick:dbname}"
+    - "redis://:{r:14}@{pick:dbhost}:{i:1024-65535}/{i:0-15}"
+    - "Server={pick:dbhost};Database={pick:dbname};"
+    - "Data Source={pick:dbhost};Initial Catalog={pick:dbname}"
+    - "Host={pick:dbhost};Database={pick:dbname};Password={r:10}"

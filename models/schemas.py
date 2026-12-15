@@ -54,6 +54,7 @@ class ProcessingStats(BaseModel):
     spans_total: int
     language: str
     ner_model: str = ""
+    pattern_ms_top: list[dict] = []   # the 5 slowest regex patterns of this request: entity_id, pattern_index, ms
 
 
 class PipelineOutput(BaseModel):

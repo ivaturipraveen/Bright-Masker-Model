@@ -23,6 +23,7 @@ from exceptions import ConfigValidationError
 
 REPO_ROOT = Path(__file__).resolve().parent
 DEFAULT_EXTRA = REPO_ROOT / "entities_extra_nvidia.yaml"
+DEFAULT_LABEL_CANDIDATES = REPO_ROOT / "data" / "label_candidates" / "nvidia.json"      # BM-185: the label resolver's look-alike map for this model
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class SecondModelSettings:
     desc: str
     main_name: str
     main_badge: str
+    label_candidates_path: Path = DEFAULT_LABEL_CANDIDATES
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Optional["SecondModelSettings"]:
@@ -57,7 +59,8 @@ class SecondModelSettings:
                    name=env.get("SECOND_MODEL_NAME") or path.name,
                    badge=env.get("SECOND_MODEL_BADGE") or f"{env.get('SECOND_MODEL_NAME') or path.name} · local",
                    desc=env.get("SECOND_MODEL_DESC") or "local inference",
-                   main_name=env.get("MAIN_MODEL_NAME") or "", main_badge=env.get("MAIN_MODEL_BADGE") or "")
+                   main_name=env.get("MAIN_MODEL_NAME") or "", main_badge=env.get("MAIN_MODEL_BADGE") or "",
+                   label_candidates_path=Path(env.get("SECOND_MODEL_LABEL_CANDIDATES") or DEFAULT_LABEL_CANDIDATES).expanduser())
 
 
 @dataclass
@@ -86,7 +89,8 @@ def build_second_model(settings: SecondModelSettings, base_entities_path: Path, 
     """Config and pipeline object for the second model (the model itself loads on first use / at startup via pipeline._ensure_initialized)."""
     from pipeline.orchestrator import PiiMaskingPipeline
     merged = merged_entities_file(base_entities_path, settings.extra_entities_path, work_dir)
-    cfg = AppConfig(settings=Config(fine_tuned_model_path=str(settings.model_path), gliner_threshold=settings.threshold, entities_config_path=str(merged)))
+    cfg = AppConfig(settings=Config(fine_tuned_model_path=str(settings.model_path), gliner_threshold=settings.threshold, entities_config_path=str(merged),
+                                label_resolver_candidates_path=str(settings.label_candidates_path)))
     return SecondModel(settings=settings, config=cfg, pipeline=PiiMaskingPipeline(cfg))
 
 

@@ -27,7 +27,7 @@ def span(text, full, entity_id, source="pattern", conf=1.0, start=None):
 def regex_hits(entity_id, text):
     return [m.group(1) if m.lastindex else m.group()
             for p in CFG.entities_by_id[entity_id].patterns
-            for m in re.finditer(p, text, re.IGNORECASE | re.MULTILINE)]
+            for m in re.finditer(p.regex, text, re.IGNORECASE | re.MULTILINE)]
 
 
 # ── entity selection (/mask text + entity_ids) ──────────────────────────────

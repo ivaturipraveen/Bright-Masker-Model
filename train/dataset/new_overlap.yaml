@@ -1,0 +1,56 @@
+# Overlap rows (train_v3, task T6): neighbours the model confuses, and names inside identifiers (BM-064). Data, not code.
+# template: text with {key} placeholders. entities: key -> {id: entity id} or {id, gen: named generator} (gen builds the value; see
+# overlap_rows.named_generators). Every tagged value is exactly the generated value. Add a template here, not in code.
+templates:
+  # --- date vs date of birth vs clinical date vs card expiry
+  - {template: "Date of birth: {dob}. Appointment date: {d}.", entities: {dob: {id: date_of_birth}, d: {id: date_general}}}
+  - {template: "DOB {dob}; follow-up visit on {d}.", entities: {dob: {id: date_of_birth}, d: {id: date_general}}}
+  - {template: "The meeting is on {d}. She was born on {dob}.", entities: {dob: {id: date_of_birth}, d: {id: date_general}}}
+  - {template: "Invoice dated {d}, due {d2}.", entities: {d: {id: date_general}, d2: {id: date_general}}}
+  - {template: "Admitted {cd}. Date of birth {dob}.", entities: {cd: {id: clinical_date}, dob: {id: date_of_birth}}}
+  - {template: "Procedure date: {cd}. Next review: {d}.", entities: {cd: {id: clinical_date}, d: {id: date_general}}}
+  - {template: "Card expires {exp}. Billing date {d}.", entities: {exp: {id: card_expiration_date}, d: {id: date_general}}}
+  - {template: "Born {dob}, card valid thru {exp}.", entities: {dob: {id: date_of_birth}, exp: {id: card_expiration_date}}}
+  - {template: "Called at {t} on {d}.", entities: {t: {id: time_of_day}, d: {id: date_general}}}
+  - {template: "Logged at {dt}; shift started at {t}.", entities: {dt: {id: date_time_stamp}, t: {id: time_of_day}}}
+  - {template: "Age {age}, date of birth {dob}.", entities: {age: {id: age_value}, dob: {id: date_of_birth}}}
+  # --- government and travel identifiers
+  - {template: "National ID: {n}. State ID: {s}.", entities: {n: {id: national_id}, s: {id: state_id_number}}}
+  - {template: "Passport {p}; driver's license {dl}.", entities: {p: {id: passport_number}, dl: {id: drivers_license}}}
+  - {template: "Visa number {v}. Passport number {p}.", entities: {v: {id: visa_number}, p: {id: passport_number}}}
+  - {template: "State ID {s} issued in Texas. Driver's license {dl}.", entities: {s: {id: state_id_number}, dl: {id: drivers_license}}}
+  - {template: "Applicant ID (state): {s}; national ID {n}.", entities: {s: {id: state_id_number}, n: {id: national_id}}}
+  - {template: "Entry visa {v} stamped in passport {p}.", entities: {v: {id: visa_number}, p: {id: passport_number}}}
+  - {template: "Birth certificate {bc}; SSN {ssn}.", entities: {bc: {id: birth_certificate_number}, ssn: {id: ssn}}}
+  - {template: "CPF {cpf} e CNPJ {cnpj}.", entities: {cpf: {id: national_id_cpf}, cnpj: {id: national_id_cnpj}}}
+  - {template: "Tax ID: {tax}. National ID: {n}.", entities: {tax: {id: tax_id_number}, n: {id: national_id}}}
+  - {template: "Customer ID {c}, unique ID {u}.", entities: {c: {id: customer_id}, u: {id: unique_id}}}
+  # --- secrets and tokens
+  - {template: "Session cookie: {ck}. Bearer token: {tk}.", entities: {ck: {id: cookie_session_token}, tk: {id: access_token}}}
+  - {template: "Set-Cookie: sid={ck}; Authorization: Bearer {tk}", entities: {ck: {id: cookie_session_token}, tk: {id: access_token}}}
+  - {template: "Password: {pw}. Recovery code: {rc}.", entities: {pw: {id: password}, rc: {id: recovery_code}}}
+  - {template: "Private key {pk}; wallet {w}.", entities: {pk: {id: private_key}, w: {id: crypto_wallet_address}}}
+  - {template: "Send to wallet {w}. Bank account {ba}.", entities: {w: {id: crypto_wallet_address}, ba: {id: bank_account_number}}}
+  - {template: "Account number {ba}, routing number {rt}.", entities: {ba: {id: bank_account_number}, rt: {id: bank_routing_number}}}
+  - {template: "Pay into bank account {ba} or wallet {w}.", entities: {ba: {id: bank_account_number}, w: {id: crypto_wallet_address}}}
+  - {template: "DB: {dsn}. Token {tk}.", entities: {dsn: {id: database_connection_string}, tk: {id: access_token}}}
+  # --- devices
+  - {template: "IMEI {imei}, serial {sn}.", entities: {imei: {id: imei}, sn: {id: device_serial_number}}}
+  - {template: "Device ID: {di}. Serial number: {sn}.", entities: {di: {id: device_identifier}, sn: {id: device_serial_number}}}
+  - {template: "Handset {imei} registered to {di}.", entities: {imei: {id: imei}, di: {id: device_identifier}}}
+  # --- people next to contact details
+  - {template: "Contact {name} at {email} or {ph}.", entities: {name: {id: person_name}, email: {id: email_address}, ph: {id: phone_number}}}
+  - {template: "Attendee {fn} {ln}, handle {h}.", entities: {fn: {id: first_name}, ln: {id: last_name}, h: {id: social_media_handle}}}
+  - {template: "Marital status: {m}. Occupation: {o}.", entities: {m: {id: marital_status}, o: {id: occupation_title}}}
+  - {template: "Diagnosis {mc}; procedure {mp}; dosage {md}.", entities: {mc: {id: medical_condition}, mp: {id: medical_procedure}, md: {id: medication_dosage}}}
+  # --- names inside identifiers: the whole identifier is the span, the name parts are not tagged (BM-064)
+  - {template: "Please email {e}.", entities: {e: {id: email_address, gen: name_email}}}
+  - {template: "Reach the front desk at {e} or call {ph}.", entities: {e: {id: email_address, gen: name_email}, ph: {id: phone_number}}}
+  - {template: "Attendees: {n}. Email: {e}.", entities: {n: {id: person_name}, e: {id: email_address, gen: name_email}}}
+  - {template: "From: {e} Subject: schedule update", entities: {e: {id: email_address, gen: name_email}}}
+  - {template: "Patient {fn} {ln}, DOB {dob}, email {e}.", entities: {fn: {id: first_name}, ln: {id: last_name}, dob: {id: date_of_birth}, e: {id: email_address, gen: name_email}}}
+  - {template: "Username: {u}. Password: {pw}.", entities: {u: {id: social_media_handle, gen: name_username}, pw: {id: password}}}
+  - {template: "Follow {h} on social media.", entities: {h: {id: social_media_handle, gen: name_handle}}}
+  - {template: "Instagram {h}, email {e}.", entities: {h: {id: social_media_handle, gen: name_handle}, e: {id: email_address, gen: name_email}}}
+  - {template: "Profile page: {u}", entities: {u: {id: url_with_pii, gen: name_url}}}
+  - {template: "See {u} for the biography.", entities: {u: {id: url_with_pii, gen: name_url}}}

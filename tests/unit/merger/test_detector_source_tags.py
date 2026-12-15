@@ -79,7 +79,7 @@ class _FakeAnalyzer:
     def __init__(self, results):
         self._results = results
 
-    def analyze(self, text, language):
+    def analyze(self, text, language, entities=None):   # the real Presidio takes `entities` (only the mapped types run)
         return self._results
 
 

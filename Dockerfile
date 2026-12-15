@@ -15,7 +15,7 @@
 #   docker run -p 8000:8000 \
 #     -v $(pwd)/models/pii_gliner:/app/models/pii_gliner \
 #     -e FINE_TUNED_MODEL_PATH=/app/models/pii_gliner \
-#     -e GLINER_THRESHOLD=0.55 \
+#     -e GLINER_THRESHOLD=0.35 \      # optional: 0.35 is the built-in default (config.py)
 #     pii-model
 # =============================================================================
 

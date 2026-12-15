@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-SPEC = importlib.util.spec_from_file_location("gen_data_under_test", Path(__file__).resolve().parent.parent / "train" / "generate_data.py")
+SPEC = importlib.util.spec_from_file_location("gen_data_under_test", Path(__file__).resolve().parents[2] / "train" / "generate_data.py")
 gd = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gd)
 

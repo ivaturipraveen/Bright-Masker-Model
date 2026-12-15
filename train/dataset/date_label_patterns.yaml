@@ -1,0 +1,10 @@
+# Span filter for train_v3e (owner policy 2026-12-14, RCA of date_general precision 0.22): Nemotron-PII tags as `date` many strings that are not a calendar date:
+# form labels ("Expiration Date", "Start Date", "Dates of Employment"), blanks ("______"), placeholders ("[Date]", "MM/DD/YYYY", "To be determined") and
+# bare 4-digit years ("2024"). Measured on the US train rows: 36,750 `date` spans, 923 bare years, 610 with no digit at all. They are removed from the row
+# (text stays untagged). Real dates in any format keep their tag; a month name alone ("June") stays too.
+drop_if:
+  - '^[\s_\-\.\[\]\(\)]*$'                         # blanks and brackets
+  - '^\d{4}$'                                      # a bare year
+  - '(?i)^\D*\bdates?\b\D*$'                     # the word "date" and no digit: "Expiration Date", "[Date]", "Dates of Employment"
+  - '(?i)\b(mm|dd|yy|yyyy)\b'                      # MM/DD/YYYY placeholders
+  - '(?i)\bto\s+be\s+(determined|scheduled|announced|confirmed)\b|^\(?tbd\)?$'

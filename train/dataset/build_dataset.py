@@ -24,7 +24,12 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from dataset_core import Guard, SpanAlignmentError, render, to_gliner  # noqa: E402
+from dataset_core import Guard, SpanAlignmentError, conflict_groups, pick_negatives, render, strip_keyword_prefix, to_gliner  # noqa: E402
+from name_rows import MODES, context_pools, name_row_ctx  # noqa: E402
+from new_entities import load_registry  # noqa: E402
+from overlap_rows import load_overlap, named_generators  # noqa: E402
+from new_generators import build_defs  # noqa: E402
+import v3e_rows  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]          # repo root; every path in the config is relative to it
 
@@ -34,19 +39,33 @@ class BuildError(RuntimeError):
 
 
 def _deep_update(base: dict, over: dict) -> dict:
+    """Overlay `over` on `base`, mapping by mapping. A mapping that holds `_replace: true` replaces the inherited one instead of merging
+    (a recipe can drop an inherited key, e.g. a test set whose file no longer exists)."""
     for k, v in over.items():
-        base[k] = _deep_update(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+        if isinstance(v, dict) and v.get("_replace"):
+            base[k] = {a: b for a, b in v.items() if a != "_replace"}
+        else:
+            base[k] = _deep_update(base.get(k, {}), v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
     return base
 
 
 def load_config(path: Path, overrides: dict | None = None) -> dict:
-    cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    """Read a recipe. `extends: other.yaml` (relative to this file) loads that recipe first and overlays this one on it."""
+    path = Path(path)
+    cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
+    parent = cfg.pop("extends", None)
+    if parent:
+        cfg = _deep_update(load_config(path.parent / parent), cfg)
     return _deep_update(cfg, copy.deepcopy(overrides or {}))
 
 
 def _p(cfg: dict, key: str) -> Path:
     p = Path(cfg["paths"][key])
     return p if p.is_absolute() else ROOT / p
+
+
+def _root_path(p: str) -> Path:
+    return Path(p) if Path(p).is_absolute() else ROOT / p
 
 
 def _sha(path: Path) -> str:
@@ -82,9 +101,26 @@ class Recorder:
         self.fail: Counter = Counter()
         self.guard_drops: Counter = Counter()
         self.seen: set[str] = set()
+        self.strip_prefix: dict | None = None          # {pattern, keep_if, external}: BM-073, set by the builder from the config
+        self.prefix_stripped: Counter = Counter()
+        self.span_filters: v3e_rows.SpanFilters | None = None     # v3e: spans that are not PII under the owner's policy (durations, form labels, bare years)
+        self.span_dropped: Counter = Counter()
+        self.value_rule_exempt: set[str] = set()                  # sources whose rows skip the exact-value rule (Nemotron: vocabulary values such as "high school")
 
     def add(self, source: str, group: str, split: str, text: str, spans: list[tuple[int, int, str]], key: str = "") -> bool:
         """spans carry entity ids; converted to gliner labels when the gliner record is written."""
+        sp = self.strip_prefix
+        if sp and source not in sp["external"]:             # tag the value, not its keyword (own generators only; Nemotron is not ours to edit)
+            narrowed = [(*strip_keyword_prefix(text, s, e, sp["pattern"], sp["keep_if"]), i) for s, e, i in spans]
+            self.prefix_stripped[source] += sum(1 for a, b in zip(spans, narrowed) if a[:2] != b[:2])
+            spans = narrowed
+        if self.span_filters and spans:
+            kept = [t for t in spans if not self.span_filters.drops(t[2], text[t[0]:t[1]])]
+            self.span_dropped[source] += len(spans) - len(kept)
+            if not kept:                                             # nothing left to learn from this row: reject it, never keep it as an untagged "negative" by accident
+                self.fail[f"{source}:all_spans_filtered"] += 1
+                return False
+            spans = kept
         try:
             g = to_gliner(text, [(s, e, i) for s, e, i in spans])       # alignment gate (ids as stand-in labels)
         except SpanAlignmentError:
@@ -97,7 +133,7 @@ class Recorder:
         if wide:
             self.fail[f"{source}:wider_than_max_width:{wide[0]}"] += 1
             return False
-        why = self.guard.reason(text, [text[s:e] for s, e, _ in spans])
+        why = self.guard.reason(text, [text[s:e] for s, e, _ in spans], source not in self.value_rule_exempt)
         if why:
             self.guard_drops[f"{source}:{why.split(' ')[0]}"] += 1
             return False
@@ -169,19 +205,115 @@ class _Build:
         spec.loader.exec_module(self.gd)
         self.gd.fake.seed_instance(cfg["seed"])
         self.gd.REFERENCE_DATE = cfg["reference_date"]        # generated dates are relative to this, never to the build day
+        self.registry = self._load_registry(cfg)
+        for e in self.registry:                                     # new entities live in new_entities.yaml, not in the production yaml
+            self.label_of[e["id"]] = e["gliner_label"]
+            self.display[e["id"]] = _short(e["display_name"])
         self.defs = {k: v for k, v in self.gd.ENTITY_DEFS.items() if k in self.label_of}
-        missing = sorted(set(self.label_of) - set(self.defs))
+        self.defs.update(build_defs(self.gd.fake, self.rng, {e["id"] for e in self.registry if e.get("generator")}))
+        missing = sorted(set(self.label_of) - set(self.defs) - {e["id"] for e in self.registry if e["source"] == "nemotron"})
         if missing:
             raise BuildError(f"entities without a generator: {missing}")
-        guard = Guard(_load_tests(cfg), cfg["guard"]["ngram"], cfg["guard"]["max_shared_ngrams"], cfg["guard"]["min_value_chars"])
+        guard = Guard(_load_tests(cfg), cfg["guard"]["ngram"], cfg["guard"]["max_shared_ngrams"], cfg["guard"]["min_value_chars"], cfg["guard"].get("value_max_test_rows"),
+                      ngram_tests=_load_tests(cfg, set(cfg["guard"].get("ngram_exempt_sources", []))) if cfg["guard"].get("ngram_exempt_sources") else None)
         max_len, max_width, limits_source = _model_limits(cfg)
         self.rec = Recorder(guard, self.label_of, max_len, max_width)
         self.rec.limits_source = limits_source
+        self.rec.value_rule_exempt = set(cfg["guard"].get("value_rule_exempt_sources", []))
+        if cfg.get("v3e", {}).get("span_filters"):
+            self.rec.span_filters = v3e_rows.SpanFilters.load(cfg["v3e"]["span_filters"], ROOT)
+        vp = cfg.get("value_prefix_strip")
+        if vp:
+            self.rec.strip_prefix = {"pattern": vp["pattern"], "keep_if": vp.get("keep_if", ""), "external": set(cfg["guard"].get("external_sources", []))}
         self.gen_fail: Counter = Counter()
         self.dev_frac = cfg["dev"]["template_holdout_fraction"]
         self.exempt = set(cfg["width_limited_entities"])
         self.tmpl_split: dict[str, tuple[list, list]] = {}
         self.eids = sorted(self.defs)
+        self.extra_gens: dict = {}                       # v3e: value generators for entities that have none in ENTITY_DEFS (only used by overlap rows)
+        if cfg.get("v3e", {}).get("date_time"):
+            dts = v3e_rows.load_date_time(_root_path(cfg["v3e"]["date_time"]["file"]))
+            self.extra_gens = {label: (lambda label=label: v3e_rows.dt_value(dts, label, self.rng)) for label in v3e_rows.DT_LABELS if label in self.label_of}
+
+    @staticmethod
+    def _load_registry(cfg: dict) -> list[dict]:
+        ne = cfg.get("new_entities")
+        if not ne:
+            return []
+        tiers = set(ne["include_tiers"])
+        if not tiers <= {"A", "B", "N"}:
+            raise BuildError(f"new_entities.include_tiers has unknown tiers: {sorted(tiers - {'A', 'B', 'N'})}")
+        return [e for e in load_registry(_p(cfg, "new_entities")) if e["tier"] in tiers]
+
+    def names(self) -> None:
+        """First/last/full name rows in the shapes the old data lacked (lists, "Last, First", initials, suffixes, titles)."""
+        nr = self.cfg.get("new_entities", {}).get("name_rows")
+        if not nr or "first_name" not in self.label_of:
+            return
+        pools = dict(zip(("train", "dev"), context_pools(self.cfg["new_entities"]["dev_context_holdout_fraction"], self.rng)))
+        for split in ("train", "dev"):
+            def attempt() -> bool:
+                mode = MODES[1] if self.rng.random() < nr["parts_share"] else MODES[0]
+                text, spans, shape, ctx = name_row_ctx(self.rng, self.gd.fake, mode, pools[split])
+                return self.rec.add("names", f"names:{shape}:{ctx}", split, text, spans, shape)
+            _fill(nr[split], 4, attempt)
+
+    def _frames_split(self, frames: list) -> tuple[list, list]:
+        return _split_items(list(range(len(frames))), self.dev_frac, self.rng)
+
+    def _add_each(self, source: str, n_train: int, ids: tuple[list, list], make) -> None:
+        """Rows of one v3e source: train from the train frames, dev (n/20, at least 20) from the held-out frames. make(frame) -> (text, spans)."""
+        for split, frames, n in (("train", ids[0], n_train), ("dev", ids[1], _dev_n(n_train))):
+            if not frames or not n:
+                continue
+
+            def attempt() -> bool:
+                f = self.rng.choice(frames)
+                try:
+                    row = make(f)
+                except v3e_rows.FramesError:
+                    raise
+                except Exception as exc:
+                    self.gen_fail[f"{source}:{type(exc).__name__}"] += 1
+                    return False
+                return bool(row) and self.rec.add(source, f"{source}:{f}", split, row[0], row[1], source)
+            _fill(n, 4, attempt)
+
+    def v3e(self) -> None:
+        """train_v3e sources (owner policy 2026-12-14): date / time rows and their hard negatives, weak-entity negatives and contexts, name contexts.
+        Frames, formats and word lists are in the yaml files named by the config; this method only schedules them."""
+        c, rng = self.cfg.get("v3e"), self.rng
+        if not c:
+            return
+        dtc = c.get("date_time")
+        if dtc:
+            spec = v3e_rows.load_date_time(_root_path(dtc["file"]))
+            for label, n in dtc["positives"].items():
+                tr, dev = self._frames_split(list(range(len(spec["frames"][label]))))
+                keys = lambda ids, label=label: [f"{label}:{i}" for i in ids]          # the group names the label too: two labels never share a group
+                self._add_each("dt_pos", n, (keys(tr), keys(dev)),
+                               lambda k, label=label: v3e_rows.dt_positive(spec, label, spec["frames"][label][int(k.rsplit(":", 1)[1])], rng))
+            neg = spec["negative_frames"]
+            self._add_each("dt_neg", dtc["negatives"], self._frames_split(list(range(len(neg)))), lambda i: (v3e_rows.dt_negative(spec, neg[i], rng), []))
+        wc = c.get("weak_entities")
+        if wc:
+            spec = v3e_rows.load_weak(_root_path(wc["file"]))
+            neg = spec["negatives"]
+            self._add_each("weak_neg", wc["negatives"], self._frames_split(list(range(len(neg)))), lambda i: (v3e_rows.expand(neg[i], rng, spec["lists"]), []))
+            for eid, n in wc.get("positives", {}).items():
+                if eid not in self.defs:
+                    raise BuildError(f"v3e.weak_entities.positives: unknown entity {eid}")
+                frames, values = spec["positive_frames"][eid], spec.get("positive_values", {}).get(eid)
+
+                def make(i, eid=eid, frames=frames, values=values):
+                    v = v3e_rows.expand(rng.choice(values), rng, spec["lists"]) if values else self.value_of(eid)
+                    return render(frames[i], value=(v, eid)) if v else None
+                self._add_each("weak_pos", n, self._frames_split(list(range(len(frames)))), make)
+        nc = c.get("name_contexts")
+        if nc and {"first_name", "last_name"} <= set(self.label_of):
+            spec = v3e_rows.load_names(_root_path(nc["file"]))
+            fr = spec["frames"]
+            self._add_each("ctx_names", nc["train"], self._frames_split(list(range(len(fr)))), lambda i: v3e_rows.name_context_row(spec, fr[i], rng, self.gd.fake))
 
     def value_of(self, eid: str) -> str | None:
         try:
@@ -202,7 +334,7 @@ class _Build:
         q, dev_n = self.q, self.cfg["dev"]["single_per_entity_dev"]
         for eid, d in self.defs.items():
             self.tmpl_split[eid] = _split_items(list(range(len(d["templates"]))), self.dev_frac, self.rng)
-            for split, quota in (("train", q["single_per_entity"]), ("dev", dev_n)):
+            for split, quota in (("train", q.get("single_per_entity_overrides", {}).get(eid, q["single_per_entity"])), ("dev", dev_n)):
                 ids = self._templates(eid, split)
 
                 def attempt() -> bool:
@@ -339,6 +471,28 @@ class _Build:
                     return self.rec.add("disamb", f"disamb:{t}", split, text, spans, str(t))
                 _fill(n, 4, attempt)
 
+    # 4b. overlap rows (train_v3): confusable neighbours and names inside identifiers; spec is new_overlap.yaml (data)
+    def overlap(self) -> None:
+        ov = self.cfg.get("new_entities", {}).get("overlap")
+        if not ov or not (ov["per_template_train"] or ov["per_template_dev"]):
+            return
+        items = load_overlap(self.cfg["paths"]["overlap_spec"], set(self.label_of))
+        named = named_generators(self.gd.fake, self.rng)
+        tr, dev = _split_items(list(range(len(items))), self.dev_frac, self.rng)
+        for split, ids, n in (("train", tr, ov["per_template_train"]), ("dev", dev, ov["per_template_dev"])):
+            for t in ids:
+                item = items[t]
+
+                def attempt() -> bool:
+                    try:
+                        vals = {k: ((named[e["gen"]] if e["gen"] else self.extra_gens.get(e["id"]) or self.defs[e["id"]]["generator"])(), e["id"]) for k, e in item["entities"].items()}
+                        text, spans = render(item["template"], **vals)
+                    except Exception as exc:
+                        self.gen_fail[f"overlap_{t}:{type(exc).__name__}"] += 1
+                        return False
+                    return self.rec.add("overlap", f"overlap:{t}", split, text, spans, str(t))
+                _fill(n, 4, attempt)
+
     # 5. hard negatives: no PII value, nothing tagged
     def negatives(self) -> None:
         nq, rec = self.nq, self.rec
@@ -346,7 +500,7 @@ class _Build:
             for i, sent in enumerate(self.gd.HARD_NEGATIVES):
                 rec.add("neg_legacy", f"neg_legacy:{i % 20}", "dev" if i % 10 == 0 else "train", sent, [], "legacy")
         for eid, d in self.defs.items():                         # keyword present, value absent
-            for split, n in (("train", nq["keyword_without_value_per_entity"]), ("dev", 3)):
+            for split, n in (("train", nq.get("keyword_without_value_overrides", {}).get(eid, nq["keyword_without_value_per_entity"])), ("dev", 3)):
                 ids = self._templates(eid, split)
 
                 def attempt() -> bool:
@@ -372,26 +526,57 @@ class _Build:
         self.mixed()
         self.long_documents()
         self.disambiguation()
+        self.overlap()
         self.negatives()
-        nem_stats = _nemotron(self.cfg, self.rec, self.rng)       # 6. Nemotron-PII train split, mapped labels only
+        self.names()
+        self.v3e()
+        nem_stats = _nemotron(self.cfg, self.rec, self.rng, self.registry)       # 6. Nemotron-PII train split, mapped labels only
         return self.rec, self.gen_fail, nem_stats
 
 
 def build(cfg: dict, out_dir: Path | None = None) -> dict:
     b = _Build(cfg)
     rec, gen_fail, nem_stats = b.run()
-    return _publish(cfg, rec, gen_fail, nem_stats, b.label_of, out_dir)
+    floors = {e["id"]: cfg["new_entities"]["min_train_rows"] for e in b.registry}
+    return _publish(cfg, rec, gen_fail, nem_stats, b.label_of, out_dir, floors)
 
 
-def _load_tests(cfg: dict):
+def _load_tests(cfg: dict, skip_sources: set | frozenset = frozenset()):
+    """Every file in paths.test_sets feeds the contamination guard: .jsonl (id, text, spans[].text), .csv (Example ID, Original Query),
+    .json exam sample ({rows: [{uid, text, spans[start,end]}]}). The type is read from the file extension (BM-085)."""
     tests = []
-    for line in _p_abs(cfg, "validation_v1").read_text(encoding="utf-8").splitlines():
-        r = json.loads(line)
-        tests.append((r["id"], r["text"], [s["text"] for s in r["spans"]]))
-    with open(_p_abs(cfg, "validation_100"), encoding="utf-8", newline="") as f:
-        for r in csv.DictReader(f):
-            tests.append((r["Example ID"], r["Original Query"], []))
+    for name in cfg["paths"]["test_sets"]:
+        path = _p_abs(cfg, name)
+        if not path.is_file():                                # a listed test set that is gone must stop the build, never be skipped (the guard would silently weaken)
+            raise BuildError(f"leak-guard test set {name!r} not found: {path}")
+        if path.suffix == ".jsonl":
+            for line in path.read_text(encoding="utf-8").splitlines():
+                r = json.loads(line)
+                if r.get("source") not in skip_sources:
+                    tests.append((r["id"], r["text"], [s["text"] for s in r["spans"]]))
+        elif path.suffix == ".csv":
+            with open(path, encoding="utf-8", newline="") as f:
+                for r in csv.DictReader(f):
+                    tests.append((r["Example ID"], r["Original Query"], []))
+        elif path.suffix == ".json":
+            for r in json.loads(path.read_text(encoding="utf-8"))["rows"]:
+                tests.append((r["uid"], r["text"], [r["text"][s["start"]:s["end"]] for s in r["spans"]]))
+        else:
+            raise BuildError(f"unsupported test set type {path.suffix!r}: {path}")
     return tests
+
+
+def _norm(text: str) -> str:
+    return " ".join(text.lower().split())
+
+
+def check_no_exact_matches(rows: list[dict], tests: list) -> int:
+    """Raise BuildError when a training text equals a test text (case and whitespace ignored). Returns the number of test rows checked. O(rows + tests)."""
+    by_text = {_norm(t): tid for tid, t, _ in tests}
+    hit = [(r["id"], by_text[_norm(r["text"])]) for r in rows if _norm(r["text"]) in by_text]
+    if hit:
+        raise BuildError(f"{len(hit)} training texts equal a test text, e.g. {hit[:3]}")
+    return len(tests)
 
 
 def _p_abs(cfg: dict, name: str) -> Path:
@@ -399,16 +584,25 @@ def _p_abs(cfg: dict, name: str) -> Path:
     return p if p.is_absolute() else ROOT / p
 
 
-def _nemotron(cfg: dict, rec: Recorder, rng: random.Random) -> dict:
-    q, mp = cfg["quotas"], cfg["nemotron_label_map"]
-    ok_untagged, merge = set(cfg["nemotron_untagged_ok"]), cfg["nemotron_merge_adjacent_names"]
+def _nemotron(cfg: dict, rec: Recorder, rng: random.Random, registry: list[dict] | None = None) -> dict:
+    q, mp = cfg["quotas"], dict(cfg["nemotron_label_map"])
+    ne = cfg.get("new_entities", {})
+    new_ids = {e["id"] for e in registry or []}
+    mp.update({e["nemotron_label"]: e["id"] for e in registry or [] if e["tier"] == "A"})      # Tier A rows are kept, not dropped as "ambiguous"
+    parts_share = ne.get("nemotron_name_parts_share", 0) if {"first_name", "last_name"} <= new_ids else 0
+    intl = set(ne.get("nemotron_intl_labels", []))
+    ok_untagged = set(cfg["nemotron_untagged_ok"]) - set(mp)
+    merge = cfg["nemotron_merge_adjacent_names"]
     path = _p(cfg, "nemotron_train")
     blockers: Counter = Counter()
-    cands = []
+    cands, pool = [], []
     for r in _read_nemotron(path):
-        if r["locale"] != q["nemotron_locale"] or not q["nemotron_min_chars"] <= len(r["text"]) <= q["nemotron_max_chars"]:
+        if not q["nemotron_min_chars"] <= len(r["text"]) <= q["nemotron_max_chars"]:
             continue
         sp = ast.literal_eval(r["spans"]) if isinstance(r["spans"], str) else r["spans"]
+        if r["locale"] != q["nemotron_locale"] and not (intl and {d["label"] for d in sp} & intl):
+            continue
+        pool.append((r["uid"], r["text"], sp))                          # replay pool: every eligible row, whatever its labels (T7)
         bad = {d["label"] for d in sp if d["label"] not in mp and d["label"] not in ok_untagged}
         if bad:
             blockers.update(bad)
@@ -417,16 +611,97 @@ def _nemotron(cfg: dict, rec: Recorder, rng: random.Random) -> dict:
     eligible = len(cands)
     cands.sort(key=lambda c: c[0])
     rng.shuffle(cands)
-    kept = 0
+    kept, kept_uids = 0, set()
     hold = cfg["dev"]["nemotron_holdout_fraction"]
+    per_label: Counter = Counter()
+
+    def take(uid: str, text: str, sp: list[dict]) -> bool:
+        parts = int(hashlib.sha256(("names" + uid).encode()).hexdigest(), 16) % 1000 < parts_share * 1000
+        rmp = {**mp, "first_name": "first_name", "last_name": "last_name"} if parts else mp
+        spans = _nemotron_spans(text, sp, rmp, merge and not parts)
+        dev = int(hashlib.sha256(uid.encode()).hexdigest(), 16) % 1000 < hold * 1000
+        if spans and rec.add("nemotron", "nemotron:" + uid, "dev" if dev else "train", text, spans, "nemotron"):
+            if not dev:
+                per_label.update({i for _, _, i in spans})
+            return True
+        return False
+
+    quota = ne.get("nemotron_per_label_quota", 0)
+    if quota:                                                # stratified pass: rare new labels first, so each reaches its quota
+        for label in sorted({m for m in new_ids}):
+            for uid, text, sp in cands:
+                if per_label[label] >= quota:
+                    break
+                if uid not in kept_uids and any(mp.get(d["label"]) == label or (label in ("first_name", "last_name") and d["label"] == label) for d in sp):
+                    if take(uid, text, sp):
+                        kept_uids.add(uid)
+                        kept += 1
     for uid, text, sp in cands:
         if kept >= q["nemotron_rows"]:
             break
-        spans = _nemotron_spans(text, sp, mp, merge)
-        if spans and rec.add("nemotron", "nemotron:" + uid, "dev" if int(hashlib.sha256(uid.encode()).hexdigest(), 16) % 1000 < hold * 1000 else "train",
-                             text, spans, "nemotron"):
+        if uid not in kept_uids and take(uid, text, sp):
+            kept_uids.add(uid)
             kept += 1
-    return {"eligible_rows": eligible, "kept_rows": kept, "dropped_for_unmapped_label": dict(blockers.most_common(15))}
+    stats = {"eligible_rows": eligible, "kept_rows": kept, "dropped_for_unmapped_label": dict(blockers.most_common(15))}
+    rp = ne.get("replay")
+    if rp and rp.get("rows"):
+        stats["replay"] = _replay(cfg, rp, pool, kept_uids, rec, hold)
+    return stats
+
+
+REPLAY_PREFIX = "nv:"
+
+
+def replay_labels(cfg: dict) -> list[str]:
+    """NVIDIA's own label names; [] when the recipe has no replay file (v2)."""
+    if "replay_labels" not in cfg["paths"]:
+        return []
+    return yaml.safe_load(_p(cfg, "replay_labels").read_text(encoding="utf-8"))["labels"]
+
+
+def _replay(cfg: dict, rp: dict, pool: list, used_uids: set, rec: Recorder, hold: float) -> dict:
+    """Rows not already used, tagged with NVIDIA's own label names (ids `nv:<label>`), so the 55 original labels keep being trained.
+    A stratified pass first gives every label its quota of train rows, then the rest is filled up to rp["rows"]."""
+    native = set(replay_labels(cfg))
+    rows = {"train": 0, "dev": 0}
+    per_label: Counter = Counter()
+    unknown: Counter = Counter()
+
+    def take(uid: str, text: str, sp: list[dict]) -> bool:
+        if any(d["label"] not in native for d in sp):
+            unknown.update(d["label"] for d in sp if d["label"] not in native)
+            return False
+        spans = [(d["start"], d["end"], REPLAY_PREFIX + d["label"]) for d in sorted(sp, key=lambda d: d["start"])
+                 if d["end"] > d["start"] and text[d["start"]:d["end"]] == text[d["start"]:d["end"]].strip()]
+        dev = int(hashlib.sha256(uid.encode()).hexdigest(), 16) % 1000 < hold * 1000
+        if spans and rec.add("replay", "replay:" + uid, "dev" if dev else "train", text, spans, "replay"):
+            rows["dev" if dev else "train"] += 1
+            if not dev:
+                per_label.update({i[len(REPLAY_PREFIX):] for _, _, i in spans})
+            return True
+        return False
+
+    taken = set(used_uids)
+    quota = rp.get("per_label_quota", 0)
+    for label in sorted(native):
+        for uid, text, sp in pool:
+            if per_label[label] >= quota:
+                break
+            if uid not in taken and any(d["label"] == label for d in sp) and take(uid, text, sp):
+                taken.add(uid)
+    for uid, text, sp in pool:
+        if rows["train"] + rows["dev"] >= rp["rows"]:
+            break
+        if uid not in taken and take(uid, text, sp):
+            taken.add(uid)
+    exempt = set(rp.get("width_limited_labels", []))                     # most spans of these exceed max_width tokens: cannot be trained whole
+    low = sorted(l for l in native if per_label[l] < rp.get("min_rows_per_label", 0) and l not in exempt)
+    if low:
+        raise BuildError(f"replay: labels below {rp['min_rows_per_label']} train rows: {low}")
+    return {"rows": rows, "labels_expected": len(native), "labels_covered": sum(1 for l in native if per_label[l]),
+            "width_limited_labels": sorted(exempt), "train_rows_width_limited": {l: per_label[l] for l in sorted(exempt)},
+            "train_rows_per_label_min_max": [min(per_label[l] for l in native), max(per_label[l] for l in native)],
+            "skipped_unknown_label": dict(unknown.most_common(5))}
 
 
 def _read_nemotron(path: Path):
@@ -461,12 +736,21 @@ def _git(repo: Path, *a: str) -> str:
         return "unknown"
 
 
-def _publish(cfg, rec: Recorder, gen_fail: Counter, nem_stats: dict, label_of: dict, out_dir: Path | None) -> dict:
+def generated_drop_fraction(rows: list[dict], drops, external: list[str]) -> float:
+    """Share of attempted rows the contamination guard dropped, over self-generated sources only. External sources (Nemotron, replay)
+    are filtered by the same guard, and that is reported, but it is not a sign that a generator copies test data."""
+    ext = set(external)
+    gen_rows = sum(1 for r in rows if r["source"] not in ext)
+    gen_drops = sum(v for k, v in drops.items() if k.split(":")[0] not in ext)
+    attempted = gen_rows + gen_drops
+    return gen_drops / attempted if attempted else 0.0
+
+
+def _publish(cfg, rec: Recorder, gen_fail: Counter, nem_stats: dict, label_of: dict, out_dir: Path | None, floors: dict | None = None) -> dict:
     rows = rec.rows
-    total_drops = sum(rec.guard_drops.values())
-    attempted = len(rows) + total_drops
-    if attempted and total_drops / attempted > cfg["guard"]["max_dropped_fraction"]:
-        raise BuildError(f"contamination guard dropped {total_drops}/{attempted} rows ({dict(rec.guard_drops)}): a generator copies test data")
+    frac = generated_drop_fraction(rows, rec.guard_drops, cfg["guard"].get("external_sources", []))
+    if frac > cfg["guard"]["max_dropped_fraction"]:
+        raise BuildError(f"contamination guard dropped {frac:.1%} of generated rows ({dict(rec.guard_drops)}): a generator copies test data")
     train = [r for r in rows if r["split"] == "train"]
     dev = [r for r in rows if r["split"] == "dev"]
     if len(dev) < cfg["dev"]["min_dev_rows"]:
@@ -475,27 +759,43 @@ def _publish(cfg, rec: Recorder, gen_fail: Counter, nem_stats: dict, label_of: d
     nq = cfg["negatives"]
     if not nq["min_fraction"] <= neg <= nq["max_fraction"]:
         raise BuildError(f"negative share {neg:.3f} outside [{nq['min_fraction']}, {nq['max_fraction']}]")
-    per_label = Counter(i for r in train for _, _, i in r["spans"])
+    per_label = Counter(i for r in train for _, _, i in r["spans"] if i in label_of)          # replay ids (nv:) are not entities
     floor = cfg["quotas"]["single_per_entity"] * cfg["quotas"]["min_single_fraction"]
-    short = sorted(e for e in label_of if per_label[e] < floor and e not in set(cfg["width_limited_entities"]))
+    floors = floors or {}
+    short = sorted(e for e in label_of if per_label[e] < floors.get(e, floor) and e not in set(cfg["width_limited_entities"]))
     if short:
-        raise BuildError(f"entities below {floor:.0f} tagged train rows: {short}")
+        raise BuildError(f"entities below their floor of tagged train rows ({floor:.0f}; new entities: {sorted(set(floors.values()))}): {short}")
     # group leakage between train and dev would make dev a memory test (BM-026)
     leak = {r["group"] for r in train} & {r["group"] for r in dev}
     leak = {g for g in leak if not g.startswith(("multi:", "mixed:", "longdoc:", "neg_legacy:", "nemotron:"))}
     if leak:
         raise BuildError(f"groups present in both train and dev: {sorted(leak)[:5]}")
 
+    n_tests = check_no_exact_matches(rows, _load_tests(cfg))      # BuildError on any equal text, so a published dataset has 0
     out = out_dir or _p(cfg, "out_dir")
     if out.exists() and any(out.iterdir()):
         raise BuildError(f"{out} is not empty: datasets are immutable, bump `version` and out_dir for a new recipe")
     out.mkdir(parents=True, exist_ok=True)
+    gliner_label = {**label_of, **{REPLAY_PREFIX + l: l for l in replay_labels(cfg)}}       # replay ids map to NVIDIA's own wording
     rng = random.Random(cfg["seed"] + 1)
     files = {}
+    tn = cfg.get("training_negatives")
+    if tn:      # labels GLiNER may use as negatives; Nemotron-sourced rows only use labels that source actually annotates (it leaves other entities untagged)
+        ext_src = set(cfg.get("guard", {}).get("external_sources", []))
+        full_pool = sorted(set(gliner_label.values()))
+        ext_pool = sorted({gliner_label[i] for r in rows if r["source"] in ext_src for _, _, i in r["spans"]})
+        groups = conflict_groups(full_pool, extra=tn.get("conflict_groups", []))
+        nrng = random.Random(cfg["seed"] + 2)
     for name, part in (("train", train), ("dev", dev)):
         rng.shuffle(part)
         (out / f"{name}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in part), encoding="utf-8")
-        gl = [to_gliner(r["text"], [(s, e, label_of[i]) for s, e, i in r["spans"]]) for r in part]
+        gl = [to_gliner(r["text"], [(s, e, gliner_label[i]) for s, e, i in r["spans"]]) for r in part]
+        if tn:                                                   # explicit conflict-free negatives (BM-068)
+            for g, r in zip(gl, part):
+                pool = ext_pool if r["source"] in ext_src else full_pool
+                hint = gliner_label.get(r["group"].split(":")[0]) if r["source"] == "neg_keyword" else None    # group "first_name:t8": the keyword's entity
+                hints = [hint] if hint else [gliner_label[e] for e in tn.get("source_hints", {}).get(r["source"], []) if e in gliner_label]    # v3e: labels this hard-negative source contrasts with
+                g["ner_negatives"] = pick_negatives([l for *_, l in g["ner"]], pool, groups, nrng, tn["max_per_row"], hints=hints)
         (out / f"{name}_gliner.json").write_text(json.dumps(gl, ensure_ascii=False), encoding="utf-8")
         files[f"{name}.jsonl"], files[f"{name}_gliner.json"] = _sha(out / f"{name}.jsonl"), _sha(out / f"{name}_gliner.json")
     repo = _p(cfg, "entities_yaml").parent
@@ -509,9 +809,12 @@ def _publish(cfg, rec: Recorder, gen_fail: Counter, nem_stats: dict, label_of: d
         "train_rows_per_entity_min_median_max": [min(per_label.values()), sorted(per_label.values())[len(per_label) // 2], max(per_label.values())],
         "entities_covered": len(per_label), "entities_expected": len(label_of),
         "width_limited_entities_train_rows": {e: per_label[e] for e in cfg["width_limited_entities"]},
-        "nemotron": nem_stats,
+        "nemotron": {k: v for k, v in nem_stats.items() if k != "replay"}, "replay": nem_stats.get("replay"),
         "failures": {"generator_and_template": dict(gen_fail.most_common()), "recorder": dict(rec.fail.most_common())},
-        "guard_drops": dict(rec.guard_drops), "guard_test_sets": {k: str(v) for k, v in cfg["paths"]["test_sets"].items()},
+        "keyword_prefix_stripped": dict(rec.prefix_stripped), "guard_drops": dict(rec.guard_drops), "guard_test_sets": {k: str(v) for k, v in cfg["paths"]["test_sets"].items()},
+        "leak_guard": {"test_rows": n_tests, "exact_text_matches": 0, "ngram_drops": sum(v for k, v in rec.guard_drops.items() if k.endswith(":shares")),
+                       "value_drops": sum(v for k, v in rec.guard_drops.items() if k.endswith(":value")), "test_sets": sorted(cfg["paths"]["test_sets"])},
+        "span_filters": {"spans_dropped": dict(rec.span_dropped), "rows_rejected_all_spans_filtered": {k.split(":")[0]: v for k, v in rec.fail.items() if k.endswith(":all_spans_filtered")}},
         "file_sha256": files,
         "inputs_sha256": {"config": hashlib.sha256(json.dumps(cfg, sort_keys=True, default=str).encode()).hexdigest(),
                           "entities_config.yaml": _sha(_p(cfg, "entities_yaml")), "generate_data.py": _sha(_p(cfg, "generator_module")),

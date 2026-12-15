@@ -12,6 +12,8 @@ __pycache__/
 scripts/validation_results_*
 test.txt
 
+# Local fine-tuned weights (1.7 GB each; the service image gets its model from S3 or a mounted volume)
+models/fine_tuned/
 # Generated training data (large, rebuilt by train/build_dataset.py)
 train/data/
 # The service image carries no training code, tests or dev tools (see the Dockerfile header)
