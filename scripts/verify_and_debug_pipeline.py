@@ -2,7 +2,7 @@
 Validate masking: call /mask API, then OpenAI Pass/Fail on every row.
 
 Input : tests/fixtures/validation_dataset.csv
-Output: validation_results_<DD-MM-YYYY>__<hh-mmam/pm>.csv  (new file each run)
+Output: in $MASKER_RESULTS_DIR (outside the repo): validation_results_<DD-MM-YYYY>__<hh-mmam/pm>.csv  (new file each run)
         validation_failures_<same stamp>.csv  (failed rows only)
 """
 
@@ -30,6 +30,10 @@ API_BASE_URL = os.getenv("MASK_API_BASE_URL", "").rstrip("/")
 if not API_BASE_URL:
     raise SystemExit("Set MASK_API_BASE_URL to the masker to test, e.g. http://127.0.0.1:8000")
 MASK_URL = f"{API_BASE_URL}/mask"
+# Run outputs never go inside the repo (BM-121): the caller names the folder.
+RESULTS_DIR = os.getenv("MASKER_RESULTS_DIR", "")
+if not RESULTS_DIR:
+    raise SystemExit("Set MASKER_RESULTS_DIR to a folder outside the repo for the result CSVs, e.g. ~/Downloads/masker-eval/runs")
 API_TIMEOUT_SEC = int(os.getenv("MASK_API_TIMEOUT_SEC", "120"))
 OPENAI_MODEL = os.getenv("OPENAI_VALIDATION_MODEL", "gpt-4o-mini")
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -261,8 +265,8 @@ def run_validation(limit: int | None = None) -> Path:
     run_at = datetime.now()
     run_stamp = format_run_stamp(run_at)
     file_stamp = format_run_filename(run_at)
-    output_path = TESTING_DIR / f"validation_results_{file_stamp}.csv"
-    failures_path = TESTING_DIR / f"validation_failures_{file_stamp}.csv"
+    output_path = Path(RESULTS_DIR) / f"validation_results_{file_stamp}.csv"
+    failures_path = Path(RESULTS_DIR) / f"validation_failures_{file_stamp}.csv"
 
     passed = failed = 0
     api_times_sec: list[float] = []

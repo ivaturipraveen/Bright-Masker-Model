@@ -104,7 +104,7 @@ def test_a_large_input_is_fully_masked_and_the_event_loop_keeps_running():
         return out, took
 
     out, took = asyncio.run(run())
-    assert "@" not in out.masked_text and out.masked_text.count("[EMAIL") == 6000
+    assert "@" not in out.masked_text and out.masked_text.count("{EMAIL:") == 6000
     assert took < 90, f"large input took {took:.1f}s"
     # the whole run takes seconds: a loop that merged or masked inline would stall for all of it. The limit leaves room for a
     # loaded machine (another process or a gate running at the same time).

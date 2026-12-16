@@ -5,7 +5,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from config import AppConfig
 from exceptions import ConfigValidationError, LayerFailureError, LayerInitError
@@ -241,14 +241,14 @@ class NerLayer:
             log.error("ner_group_failed", n_labels=len(labels), error=type(exc).__name__)
             raise LayerFailureError("NER label group failed") from exc
 
-    def _run_flat_cuda(self, chunk: str) -> list[dict]:
+    def _run_flat_cuda(self, chunk: str, labels: Optional[list[str]] = None) -> list[dict]:
         """CUDA path: single forward pass covering all 105 labels with fp16 + no_grad."""
         try:
             import torch
             ctx = torch.cuda.amp.autocast(dtype=torch.float16)
             with torch.no_grad(), ctx:
                 return self._model.predict_entities(
-                    chunk, self._flat_labels, threshold=self._config.gliner_floor
+                    chunk, self._flat_labels if labels is None else labels, threshold=self._config.gliner_floor
                 )
         except Exception as exc:
             log.error("ner_cuda_flat_failed", error=type(exc).__name__)
@@ -277,8 +277,24 @@ class NerLayer:
         async with self._semaphore():
             return await asyncio.to_thread(self._score_windows_sync, windows, labels)
 
-    def _predict_chunk(self, chunk: str, offset: int) -> list[DetectedSpan]:
+    def _labels_for(self, entity_ids: Optional[frozenset[str]]) -> tuple[list[list[str]], list[str]]:
+        """(label groups, flat label list) for one request (BM-191). With NER_LABEL_SUBSET on and a selection: the prebuilt groups filtered to the
+        selected entities' labels, empty groups dropped, order kept. Otherwise the prebuilt lists themselves. Never assigns to self: a request's labels
+        are arguments, so simultaneous requests cannot see each other's."""
+        if entity_ids is None or not self._config.ner_label_subset:
+            return self._label_groups, self._flat_labels
+        by_id = self._config.entities_by_id
+        keep = {by_id[i].gliner_label for i in entity_ids if i in by_id and by_id[i].gliner_label}
+        groups = [g for g in ([l for l in grp if l in keep] for grp in self._label_groups) if g]
+        return groups, [l for g in groups for l in g]
+
+    def _predict_chunk(self, chunk: str, offset: int, groups: Optional[list[list[str]]] = None,
+                       flat: Optional[list[str]] = None) -> list[DetectedSpan]:
         if not self._model:
+            return []
+        groups = self._label_groups if groups is None else groups
+        flat = self._flat_labels if flat is None else flat
+        if not groups:
             return []
 
         label_map = self._config.gliner_label_to_entity_id
@@ -286,15 +302,15 @@ class NerLayer:
         if self._device == "cuda":
             # Single call — GPU scores all 105 labels in one forward pass (fp16).
             # Text encoded once; all label embeddings computed simultaneously.
-            raw_results = [self._run_flat_cuda(chunk)]
+            raw_results = [self._run_flat_cuda(chunk, flat)]
         elif self._pool is not None:
             # CPU/MPS: parallel groups via thread pool
             futures = [self._pool.submit(self._run_group, chunk, group)
-                       for group in self._label_groups]
+                       for group in groups]
             raw_results = [f.result() for f in futures]
         else:
             # Fallback: sequential (should not normally be hit)
-            raw_results = [self._run_group(chunk, group) for group in self._label_groups]
+            raw_results = [self._run_group(chunk, group) for group in groups]
 
         # Merge — keep highest-confidence span per (start, end, label)
         best: dict[tuple[int, int, str], dict] = {}
@@ -390,9 +406,13 @@ class NerLayer:
             log.error("ner_name_list_rescan_failed", error=str(exc))
             raise LayerFailureError("NER name-list rescan failed") from exc
 
-    async def analyze(self, text: str) -> list[DetectedSpan]:
+    async def analyze(self, text: str, entity_ids: Optional[frozenset[str]] = None) -> list[DetectedSpan]:
         if self._model is None:
             return []
+        groups, flat = self._labels_for(entity_ids)
+        if not groups and groups is not self._label_groups:        # a subset with no model label: nothing to ask (the default path is untouched)
+            return []
+        extra = () if groups is self._label_groups else (groups, flat)       # the full prebuilt lists are the default arguments
 
         chunks = chunk_text(
             text,
@@ -405,7 +425,7 @@ class NerLayer:
         async def _run_chunk(idx: int, chunk_str: str, off: int) -> list[DetectedSpan]:
             async with sem:
                 try:
-                    return await asyncio.to_thread(self._predict_chunk, chunk_str, off)
+                    return await asyncio.to_thread(self._predict_chunk, chunk_str, off, *extra)
                 except Exception as exc:
                     # A chunk with no detections would leave its PII unmasked (BM-039).
                     log.error("ner_chunk_failed", chunk=idx + 1, error=str(exc))

@@ -6,6 +6,7 @@ import functools
 import re
 import threading
 import time
+from typing import Optional
 
 from utils.pattern_lint import value_max_width
 from config import AppConfig
@@ -93,11 +94,14 @@ class PatternLayer:
 
         return AnalyzerEngine(nlp_engine=nlp_engine, registry=registry)
 
-    def _run_presidio(self, text: str, language: str) -> list[DetectedSpan]:
+    def _run_presidio(self, text: str, language: str, entity_ids: Optional[frozenset[str]] = None) -> list[DetectedSpan]:
         if self._analyzer is None:
             return []
 
-        allowed_types = set(self._config.presidio_entity_map.keys())
+        # Only the recognizers whose entity the request needs (BM-191). None = all. An empty list must NOT reach Presidio: it reads [] as "all".
+        allowed_types = {t for t, eid in self._config.presidio_entity_map.items() if entity_ids is None or eid in entity_ids}
+        if not allowed_types:
+            return []
         lang = language if language == self._config.presidio_language else self._config.presidio_language
 
         try:
@@ -141,7 +145,7 @@ class PatternLayer:
             )
         return spans
 
-    def _run_custom_patterns(self, text: str) -> list[DetectedSpan]:
+    def _run_custom_patterns(self, text: str, entity_ids: Optional[frozenset[str]] = None) -> list[DetectedSpan]:
         spans: list[DetectedSpan] = []
         default_case = self._config.global_config.pattern_case
         warn_ms = self._config.pattern_slow_warn_ms
@@ -149,7 +153,7 @@ class PatternLayer:
         default_max = self._config.global_config.default_max_value_chars
         prose = self._config.global_config.prose_punctuation
         for entity in self._config.entities:
-            if not entity.patterns:
+            if not entity.patterns or (entity_ids is not None and entity.id not in entity_ids):
                 continue
             entity_cfg = self._config.entities_by_id.get(entity.id)
             if not entity_cfg:
@@ -201,14 +205,7 @@ class PatternLayer:
                     log.warning("slow_pattern", entity_id=entity.id, pattern_index=index, ms=round(ms), chars=len(text), warn_ms=warn_ms)
         return spans
 
-    def _run_all(self, text: str, language: str) -> list[DetectedSpan]:
-        from concurrent.futures import ThreadPoolExecutor
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            # run inside the caller's context copy so the per-request timing list reaches the worker threads
-            f_presidio = pool.submit(contextvars.copy_context().run, self._run_presidio, text, language)
-            f_custom = pool.submit(contextvars.copy_context().run, self._run_custom_patterns, text)
-            presidio = f_presidio.result()
-            custom = f_custom.result()
+    def _combine(self, presidio: list[DetectedSpan], custom: list[DetectedSpan]) -> list[DetectedSpan]:
         all_spans = presidio + custom
 
         by_entity: dict[str, list[str]] = {}
@@ -224,5 +221,11 @@ class PatternLayer:
                          for s in sorted(all_spans, key=lambda x: x.start)])
         return all_spans
 
-    async def analyze(self, text: str, language: str) -> list[DetectedSpan]:
-        return await asyncio.to_thread(self._run_all, text, language)
+    async def analyze(self, text: str, language: str, entity_ids: Optional[frozenset[str]] = None) -> list[DetectedSpan]:
+        """`entity_ids` = the entities to run for (AppConfig.detection_ids); the result equals the full run filtered to them (tested). None = all."""
+        # Both detectors run on the event loop's shared thread pool (to_thread copies the request's context, so the timing list reaches them);
+        # no pool is created per request (BM-190).
+        presidio, custom = await asyncio.gather(
+            asyncio.to_thread(self._run_presidio, text, language, entity_ids),
+            asyncio.to_thread(self._run_custom_patterns, text, entity_ids))
+        return self._combine(presidio, custom)

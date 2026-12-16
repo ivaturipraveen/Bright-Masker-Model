@@ -89,7 +89,7 @@ def test_pipeline_masks_with_the_resolved_label(tmp_path):
     cfg = _resolver_cfg(tmp_path)
     out = asyncio.run(_pipe(cfg, _court_wins).process(TEXT))
     assert [s.entity_id for s in out.detected_spans] == [COURT]
-    assert "Springfield" not in out.masked_text and out.masked_text.count("[") == 1
+    assert "Springfield" not in out.masked_text and out.masked_text.count("{COURT:") == 1
 
 
 def test_pipeline_without_the_resolver_is_unchanged(tmp_path):
@@ -115,7 +115,7 @@ def test_the_resolver_respects_the_callers_entity_selection(tmp_path):
 
 
 def test_maybe_resolver_is_none_when_off_and_built_when_on(tmp_path):
-    assert maybe_resolver(AppConfig(), _court_wins) is None
+    assert maybe_resolver(AppConfig(settings=Config(label_resolver_enabled="0")), _court_wins) is None
     assert isinstance(maybe_resolver(_resolver_cfg(tmp_path), _court_wins), LabelResolver)
 
 

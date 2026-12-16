@@ -7,6 +7,7 @@ from config import PLACEHOLDER_ENCRYPTION_KEY
 from exceptions import ConfigValidationError, MaskingError
 from models.schemas import DetectedSpan, MaskedSpan, MaskingStrategy
 from strategies.masking_strategies import (
+    restyle,
     build_token_map,
     encrypt_deterministic,
     hash_value,
@@ -63,7 +64,7 @@ class MaskingEngine:
                         span.text,
                         span.entity_id,
                         entity_cfg.masking.strategy,
-                        entity_cfg.masking.format,
+                        restyle(entity_cfg.masking.format, self._config.mask_token_style),
                         entity_cfg.counter_group,
                     )
                     self._cache[cache_key] = masked_value

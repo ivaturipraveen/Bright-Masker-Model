@@ -59,6 +59,15 @@ def test_unknown_id_is_400(selection):
     assert e.value.status_code == 400 and "not_an_entity" in e.value.detail
 
 
+def test_an_entity_ids_list_over_the_configured_limit_is_422(selection):
+    # BM-191: the list is bounded like every other input (entity_ids_max, default 1,000); duplicates count, so a huge list of one id is refused too
+    limit = CFG.entity_ids_max
+    assert selection(entity_ids=["person_name"] * limit) == {"person_name"}
+    with pytest.raises(HTTPException) as e:
+        selection(entity_ids=["person_name"] * (limit + 1))
+    assert e.value.status_code == 422 and str(limit) in e.value.detail
+
+
 def test_mask_endpoint_passes_entity_ids_to_the_pipeline():
     """HTTP contract without loading models: the pipeline is faked."""
     from fastapi.testclient import TestClient

@@ -65,6 +65,7 @@ def test_every_added_pattern_compiles_and_has_no_catastrophic_backtracking():
     hostile = ("a1 " * 20000) + ("-" * 5000) + ("A" * 20000) + ("1 2 3 4 " * 5000)
     for e in yaml.safe_load((REPO / "entities_extra_nvidia.yaml").read_text())["entities"]:
         for p in e.get("patterns", []):
+            p = p if isinstance(p, str) else p["regex"]          # a pattern may be a mapping with per-pattern options
             rx = re.compile(p, re.IGNORECASE | re.MULTILINE)
             t = time.perf_counter(); list(rx.finditer(hostile))
             assert time.perf_counter() - t < 1.0, (e["id"], p[:60])

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator,
 
 from exceptions import ConfigValidationError
 from models.schemas import MaskingStrategy
+from strategies.masking_strategies import validate_style
 from utils.pattern_lint import lint_regex, lint_strict
 
 load_dotenv()
@@ -106,6 +107,9 @@ class EntityConfig(BaseModel):
     # is relabelled to `fallback_entity` (never dropped, so the value is still masked). Near words also count as a vote.
     requires_context: list[str] = []
     fallback_entity: Optional[str] = None
+    # Entities whose spans may be relabelled INTO this one after detection (the order-id rule turns a card-looking number into this entity). A request that
+    # selects this entity must therefore also run those detectors (BM-191); AppConfig.detection_ids adds them.
+    relabel_from: list[str] = []
     # Whole words that, near a value, are independent evidence FOR this entity (+1 support, any detector). Used where
     # one value is proposed under many labels by the same regex (P4) and the value alone says nothing about the label.
     vote_context: list[str] = []
@@ -113,12 +117,23 @@ class EntityConfig(BaseModel):
     # span (e.g. Presidio's spaCy model alone is wrong for organization_name 312 times in 321, BM-081).
     distrust_alone: list[Literal["regex", "presidio", "gliner"]] = []
     # ...unless the value still has this shape (a person's name tagged as an organization may be its only cover).
-    distrust_unless: Optional[Literal["proper_name_shape"]] = None
+    distrust_unless: Optional[str] = None                 # a name in pipeline.validators.VALIDATORS (checked at load)
+
+    @field_validator("distrust_unless")
+    @classmethod
+    def _known_validator(cls, v):
+        from pipeline.validators import VALIDATORS            # imported here: pipeline imports config
+        if v is not None and v not in VALIDATORS:
+            raise ValueError(f"distrust_unless '{v}' is not a validator (known: {sorted(VALIDATORS)})")
+        return v
 
     # A MODEL span of this entity whose whole text is "<determiner> <role word>" ("the applicant") is a role, not a name, and is
     # dropped (owner policy 15 Dec). A role followed by a real name keeps the name. Both lists are data; matching is whole-phrase,
     # case-insensitive, with an optional plural / possessive ending.
     deny_role_words: list[str] = []
+    # Leading whole words that are NOT part of the value (owner policy 16 Dec: "Dr." is not part of a name). Cut from the front of any span of this
+    # entity, from any layer, after the merge; an optional "." and the space after the word go with it. A span that would be left empty is kept as is.
+    strip_leading_words: list[str] = []
     role_determiners: list[str] = []
     _role_phrase_re: Optional["re.Pattern[str]"] = PrivateAttr(default=None)
 
@@ -196,6 +211,8 @@ class Config:
         self.gliner_threshold        = _f("gliner_threshold", "GLINER_THRESHOLD", 0.35)
         self.gliner_max_chunk_chars  = _i("gliner_max_chunk_chars", "GLINER_MAX_CHUNK_CHARS", 1200)
         self.gliner_chunk_overlap_chars = _i("gliner_chunk_overlap_chars", "GLINER_CHUNK_OVERLAP_CHARS", 100)
+        # BM-191: when a request selects entities, give GLiNER only their labels. Off by default: fewer labels change every score (measure on validation_v5 first).
+        self.ner_label_subset = _s("ner_label_subset", "NER_LABEL_SUBSET", "0").strip().lower() in ("1", "true", "yes", "on")
 
         # ── Label resolver (BM-185): a second GLiNER pass that fixes a span's LABEL (never its position, never drops a mask) ──
         # Off by default: with it off nothing changes from production. The look-alike map is a per-model data file (data/label_candidates/<profile>.json).
@@ -238,11 +255,15 @@ class Config:
 
         # ── Masking ─────────────────────────────────────────────────────────
         self.faker_seed      = _i("faker_seed", "FAKER_SEED", 42)
+        # How a redacted value looks. str.format syntax with {label} and {n}; literal braces are doubled. "" keeps each entity's own `format` ("[PERSON 1]").
+        self.mask_token_style = _s("mask_token_style", "MASK_TOKEN_STYLE", "{{{label}:{n}}}")
         self.encryption_key  = _s("encryption_key", "ENCRYPTION_KEY", PLACEHOLDER_ENCRYPTION_KEY)
 
         # ── Server ──────────────────────────────────────────────────────────
         self.log_level            = _s("log_level", "LOG_LEVEL", "INFO")
         self.max_text_chars       = _i("max_text_chars", "MAX_TEXT_CHARS", 500_000)
+        # Longest `entity_ids` list /mask accepts (BM-191); over it the request is refused with 422. There are 141 entities, so the default is generous.
+        self.entity_ids_max       = _i("entity_ids_max", "ENTITY_IDS_MAX", 1000)
         self.batch_max_concurrency = _i("batch_max_concurrency", "BATCH_MAX_CONCURRENCY", 4)
         # Max /mask requests in flight (processing + waiting); over it the service answers 429. 0 = unlimited (BM-141).
         self.mask_max_inflight = _i("mask_max_inflight", "MASK_MAX_INFLIGHT", 0)
@@ -341,6 +362,16 @@ class AppConfig:
                 raise ConfigValidationError(
                     f"Entity '{e.id}': fallback_entity '{e.fallback_entity}' is disabled or removed by the active policies")
 
+        for e in entities:
+            missing = [i for i in e.relabel_from if i not in ids]
+            if missing:
+                raise ConfigValidationError(f"Entity '{e.id}': relabel_from {missing} must be enabled entities in the active list")
+
+        try:
+            validate_style(self._settings.mask_token_style)
+        except ValueError as exc:
+            raise ConfigValidationError(str(exc)) from exc
+
         self._lint_patterns(entities)
 
         tp = str(self._settings.ner_thresholds_path)
@@ -396,6 +427,16 @@ class AppConfig:
     @property
     def entities_by_id(self) -> dict[str, EntityConfig]:
         return {e.id: e for e in self._entities}
+
+    def detection_ids(self, selected: Optional[frozenset[str]]) -> Optional[frozenset[str]]:
+        """Entities the detectors must run for when a request selects `selected` (BM-191): the selection plus the entities whose spans can become a
+        selected one (fallback_entity, relabel_from). None = no selection = everything. Pure function of the loaded config."""
+        if selected is None:
+            return None
+        by_id = self.entities_by_id
+        helpers = {e.id for e in by_id.values() if e.fallback_entity in selected}
+        helpers.update(src for i in selected if i in by_id for src in by_id[i].relabel_from)
+        return frozenset(selected) | helpers
 
     @property
     def presidio_entity_map(self) -> dict[str, str]:

@@ -63,6 +63,26 @@ def proper_name_shape(v: str) -> bool:
     return "_" not in v and (re.search(r"\b[A-Z][a-z]+", v) is not None or _WORDS.fullmatch(v) is not None)
 
 
+def phone_chars(v: str) -> bool:
+    """Numeric enough to be a phone number: at least 6 digits and no more letters than digits. Looser than phone_shape on purpose (a model-found
+    13-digit number stays masked); it only rejects text such as 'ihkjbnmuhy8upo' (1 digit in 14 characters)."""
+    digits = sum(c.isdigit() for c in v)
+    return digits >= 6 and digits >= sum(c.isalpha() for c in v)
+
+
+def has_digit(v: str) -> bool:
+    """An identifier made of digits and letters has at least one digit; a place name or a plain word (\'India\') has none."""
+    return any(c.isdigit() for c in v)
+
+
+_EXPIRY = re.compile(r"(0?[1-9]|1[0-2])\s*[/.\-]\s*(\d{2}|\d{4})")
+
+
+def card_expiry_shape(v: str) -> bool:
+    """A card expiry is a month and a year only (09/27, 11/2028): no day number, month 1 to 12. A full date such as 15/08/1995 or 2026-12-20 is not one."""
+    return _EXPIRY.fullmatch(v.strip()) is not None
+
+
 def aba(v: str) -> bool:
     """US ABA routing number: nine digits and the 3-7-1 weighted checksum is a multiple of ten."""
     if not re.fullmatch(r"\d{9}", v.strip()):
@@ -105,5 +125,5 @@ def case_number(v: str) -> bool:
     return any(p.fullmatch(v.strip()) for p in _CASE)
 
 
-VALIDATORS = {"email": email, "luhn": luhn, "phone": phone, "phone_shape": phone_shape, "aba": aba, "vin": vin, "ssn_shape": ssn_shape, "proper_name_shape": proper_name_shape, "ssn": ssn,
-              "mrn": mrn, "case_number": case_number}
+VALIDATORS = {"email": email, "luhn": luhn, "phone": phone, "phone_shape": phone_shape, "phone_chars": phone_chars, "aba": aba, "vin": vin, "ssn_shape": ssn_shape, "proper_name_shape": proper_name_shape, "ssn": ssn,
+              "mrn": mrn, "case_number": case_number, "has_digit": has_digit, "card_expiry_shape": card_expiry_shape}

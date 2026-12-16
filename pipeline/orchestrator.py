@@ -95,6 +95,29 @@ def _trim_edge_whitespace(spans: list[DetectedSpan]) -> list[DetectedSpan]:
     return result
 
 
+def compile_leading_words(config: AppConfig) -> dict[str, re.Pattern]:
+    """One regex per entity that lists `strip_leading_words` (yaml); built once at startup."""
+    out: dict[str, re.Pattern] = {}
+    for e in config.entities_by_id.values():
+        if e.strip_leading_words:
+            words = "|".join(re.escape(w) for w in sorted(e.strip_leading_words, key=len, reverse=True))
+            out[e.id] = re.compile(rf"^(?:{words})\.?\s+", re.IGNORECASE)
+    return out
+
+
+def _trim_leading_words(spans: list[DetectedSpan], patterns: dict[str, re.Pattern]) -> list[DetectedSpan]:
+    """Cut a leading title ("Dr. ") off a name span so the mask starts at the name. Never empties a span (it would then unmask text): such a span is kept."""
+    result: list[DetectedSpan] = []
+    for span in spans:
+        rx = patterns.get(span.entity_id)
+        m = rx.match(span.text) if rx else None
+        if m is None or not span.text[m.end():].strip():
+            result.append(span)
+            continue
+        result.append(span.model_copy(update={"text": span.text[m.end():], "start": span.start + m.end()}))
+    return result
+
+
 _ORDER_ID_CONTEXT_RE = re.compile(
     r"\b(?:order|booking|reference|ref|confirmation|ticket|tracking|invoice|transaction)"
     r"\s*(?:id|no\.?|number|#)?\s*[:#]?\s*$",
@@ -105,7 +128,7 @@ _ORDER_ID_CONTEXT_RE = re.compile(
 def _relabel_order_ids(
     text: str, spans: list[DetectedSpan], config: AppConfig, entity_ids: set[str] | None = None,
 ) -> list[DetectedSpan]:
-    """A Luhn-valid number right after "Order ID" / "Booking ref" is a reference, not a card.
+    """A Luhn-valid number right after "Order ID" / "Booking ref" is a reference, not a card. The source entities are `booking_reference.relabel_from` (yaml).
 
     Only when the caller wants references masked: with a selection that leaves out
     booking_reference the relabel would make the filter drop the span, and a real
@@ -116,7 +139,7 @@ def _relabel_order_ids(
         return spans
     return [
         s.model_copy(update={"entity_id": ref.id, "display_name": ref.display_name})
-        if s.entity_id == "credit_card_number"
+        if s.entity_id in ref.relabel_from
         and _ORDER_ID_CONTEXT_RE.search(text[max(0, s.start - 30):s.start])
         else s
         for s in spans
@@ -134,6 +157,7 @@ class PiiMaskingPipeline:
         self.masking_engine: Optional[MaskingEngine] = None
         self.label_resolver: Optional[LabelResolver] = None
         self._no_multiline_ids: frozenset[str] = frozenset()
+        self._leading_words = compile_leading_words(config)   # BM-198: yaml `strip_leading_words`
 
     async def _ensure_initialized(self) -> None:
         if self._initialized:
@@ -208,14 +232,17 @@ class PiiMaskingPipeline:
         log_step_header(2, 4, "PATTERN + NER", "parallel")
         t2 = time.perf_counter()
 
+        # Regex and Presidio run only for what the request needs plus the helper entities that can become it (BM-191). The post-filter below stays.
+        detection_ids = self._config.detection_ids(frozenset(entity_ids) if entity_ids is not None else None)
+
         async def _timed_pattern():
             t = time.perf_counter()
-            spans = await self.pattern_layer.analyze(preprocessed.text, preprocessed.language)
+            spans = await self.pattern_layer.analyze(preprocessed.text, preprocessed.language, detection_ids)
             return spans, (time.perf_counter() - t) * 1000
 
         async def _timed_ner():
             t = time.perf_counter()
-            spans = await self.ner_layer.analyze(preprocessed.text)
+            spans = await self.ner_layer.analyze(preprocessed.text, detection_ids)       # a label subset only when NER_LABEL_SUBSET is on
             return spans, (time.perf_counter() - t) * 1000
 
         _pat_result, _ner_result = await asyncio.gather(
@@ -271,11 +298,11 @@ class PiiMaskingPipeline:
             pattern_spans + ner_spans, self._config.entities_by_id, preprocessed.text,
         )
         merged = _trim_multiline_spans(merged, self._no_multiline_ids)
-        merged = _trim_edge_whitespace(merged)
+        merged = _trim_leading_words(_trim_edge_whitespace(merged), self._leading_words)
         if self.label_resolver is not None:
             # Label only (BM-185): never drops or moves a span. The trims run again because the new label may carry a no-multiline rule.
             merged = await self.label_resolver.resolve(preprocessed.text, merged, entity_ids)
-            merged = _trim_edge_whitespace(_trim_multiline_spans(merged, self._no_multiline_ids))
+            merged = _trim_leading_words(_trim_edge_whitespace(_trim_multiline_spans(merged, self._no_multiline_ids)), self._leading_words)
 
         t3_s = time.perf_counter() - t3
         log_line(f"  input    : {len(pattern_spans) + len(ner_spans)} spans")

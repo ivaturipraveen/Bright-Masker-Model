@@ -413,6 +413,9 @@ def _resolve_entity_selection(request: "MaskRequest", app_config: Optional[AppCo
     None, [] and [""] (Swagger's default) all mean "no selection": mask everything."""
     if request.entity_ids is None:
         return None
+    limit = (app_config or _app_config).entity_ids_max
+    if len(request.entity_ids) > limit:
+        raise HTTPException(422, f"entity_ids has {len(request.entity_ids)} items; the limit is {limit}")
     selected = {i for i in request.entity_ids if i.strip()}
     if not selected:
         return None
