@@ -1,5 +1,5 @@
 """Download the Nemotron-PII *train* split (public, CC BY 4.0, NVIDIA) to train/data/raw/ (git-ignored).
-The 391-row test set uses the *test* split; the two splits share no uid or text (checked 2026-12-07).
+The 391-row test set uses the *test* split; the two splits share no uid or text .
     python train/dataset/fetch_nemotron.py
 Needs network. Prints the SHA-256 so a run can record it; the builder also records it in manifest.json."""
 import hashlib

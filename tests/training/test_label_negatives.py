@@ -1,4 +1,4 @@
-"""BM-068: GLiNER draws 'negative' label types from other rows in the batch. If a negative is another spelling of the row's own positive label
+"""GLiNER draws 'negative' label types from other rows in the batch. If a negative is another spelling of the row's own positive label
 (first_name vs 'first name') the model is told the same value both is and is not that entity. Rows now carry explicit, conflict-free negatives."""
 import random
 import sys
@@ -26,7 +26,7 @@ def test_negatives_never_conflict_with_any_positive_label_of_the_row():
 
 
 def test_rows_without_pii_get_real_negatives_so_they_are_not_trained_against_an_empty_label_list():
-    """BM-074: with no positives GLiNER builds an empty type list and swaps in a blank marker, so a no-PII row would teach nothing about
+    """with no positives GLiNER builds an empty type list and swaps in a blank marker, so a no-PII row would teach nothing about
     the labels a user sends. It must carry the keyword's own label (the hint) plus others."""
     g = conflict_groups(POOL)
     rng = random.Random(2)
@@ -49,7 +49,7 @@ def test_deterministic_for_a_seed():
     assert a[0] == a[1] == a[2]
 
 
-# BM-073: the legacy generators sometimes put the keyword inside the tagged value ("DEA No: LL7400131"); the convention is tag the value only
+# the legacy generators sometimes put the keyword inside the tagged value ("DEA No: LL7400131"); the convention is tag the value only
 from dataset_core import strip_keyword_prefix  # noqa: E402
 
 PAT, KEEP = r"^[A-Za-z][A-Za-z ]{1,25}:\s+", r"(?i)^(lat|geo|coord)"
@@ -71,3 +71,18 @@ def test_values_without_a_keyword_prefix_or_exempt_ones_are_unchanged():
 def test_a_value_that_is_only_a_keyword_is_never_emptied():
     t = "x Name: y"
     assert strip_keyword_prefix(t, 2, 8, PAT, KEEP) == (2, 8)         # nothing would remain after the colon
+
+
+def test_max_total_caps_positives_plus_negatives():
+    """The trainer slices positives + negatives to label_sampling.max_types after shuffling; never hand it more than that."""
+    g = conflict_groups(POOL)
+    rng = random.Random(4)
+    for _ in range(100):
+        pos = ["email", "city", "ssn"]
+        negs = pick_negatives(pos, POOL, g, rng, max_k=6, max_total=5)
+        assert len(set(pos)) + len(negs) <= 5
+        assert len(negs) == len(set(negs))
+    assert pick_negatives(["email", "city", "ssn"], POOL, g, rng, max_k=6, max_total=3) == []
+    for _ in range(100):
+        negs = pick_negatives([], POOL, g, rng, max_k=6, hints=["ssn"], max_total=3)
+        assert "ssn" in negs and 1 <= len(negs) <= 3

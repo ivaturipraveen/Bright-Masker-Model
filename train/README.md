@@ -1,57 +1,76 @@
-# Fine-tuning data and training (`train/`)
+# Training data and fine-tuning (`train/`)
 
-| File | Purpose |
+Builds the dataset for fine-tuning the masker's GLiNER model and trains it. Everything tunable is in two recipe files; no value lives in code.
+
+## Layout
+
+| Path | Purpose |
 |---|---|
-| `generate_data.py` | Original generator: 105 entity value generators and templates. Still the source of values and templates (read by `build_dataset.py`). |
-| `dataset/build_dataset.py` | Builds the training dataset `train_v2` (recipe in `dataset/config.yaml`, negative vocabulary in `dataset/negatives.yaml`). |
-| `dataset/dataset_core.py` | Tokenization identical to inference, exact character-offset rendering, test-data guard. |
-| `dataset/fetch_nemotron.py` | Downloads the Nemotron-PII **train** split (public, CC BY 4.0) to `train/data/raw/`. |
-| `finetune.py` | Trains GLiNER. `--dev-data` takes a separate dev file; the data manifest is copied next to the model. |
-| `data/` | Generated data, git-ignored. Rebuilt in about 20 s; never edited by hand. |
+| `configs/dataset.yaml` | The dataset recipe: sources, quotas, label policy, leak guard, synthetic-data settings. One resolved file. |
+| `configs/finetune.yaml` | The training recipe: base model, learning rates, epochs, label sampling, hardware presets. |
+| `dataset/build_dataset.py` | Builds the dataset from the recipe (`--config`, `--verify`). Deterministic; writes a manifest with hashes, seed and failure counts. |
+| Helpers | `dataset_core.py` (tokenization identical to inference, exact offsets, test-data guard), `text_cleaning.py` (same reading step as the service), `external_sources.py`, `name_scheme.py`. |
+| `dataset/*_rows.py`, `*_generators.py` | Row sources: names, overlap/contrast rows, date and context rows, value generators for the added entities. |
+| `dataset/data/*.yaml` | Word lists, frames, patterns and the entity registry used by the row sources. |
+| `synth/` | Synthetic data engine (domains x document styles x frames/cues x typed values) with matched contrast sets, hard negatives and a pre-flight quality gate. |
+| `dataset/entity_templates.py` | Value generators and sentence templates of the base entities, and fixed hard-negative sentences. |
+| `finetune.py`, `train_recipe.py`, `select_checkpoint.py` | Trainer, recipe helpers, best-epoch selection by dev F1. |
+| `evaluate.py` | Accuracy of the whole service (model, regexes, merge) on a labelled test set. |
+| `data/` | Local only, git-ignored: `raw/` (public sources) and `builds/` (generated datasets). |
 
-Tests: `tests/training/test_dataset_core.py`, `tests/training/test_dataset_build.py`, `tests/training/test_finetune_data.py`. Test data used by the guard: `tests/fixtures/validation_v1.jsonl` (391 rows) and `tests/fixtures/validation_dataset.csv` (100 rows). **Never train on these.**
+Tests live in `tests/training/`. The builder's unit tests use frozen recipes in `tests/fixtures/dataset_recipe_*.yaml` so they do not depend on the production recipe.
 
-## Why `train_v2` exists (issues BM-024 .. BM-029, BM-032 in `Ask-Bart/BRIGHT_MASKER_ISSUES.md`)
-- The old data tagged on `text.split()` tokens, the model splits punctuation at inference (`Smith,` vs `Smith` `,`). New rows use GLiNER's own splitter; a span not on token boundaries is dropped and counted.
-- 508 hard negatives in 390,792 old rows. New: 17.7% of train rows have no PII (keywords without values, number-shaped non-PII, generic nouns), plus mixed rows with a real value and a keyword-only mention.
-- The old dev set was a random 10% of the same templates. New dev set holds out whole templates.
-- A guard drops any row that copies a test row (6-word-phrase overlap, exact values of 8+ chars); the build fails above 2% drops.
-- Rows longer than `max_len` or with a span wider than `max_width` (read from the model config) are dropped and counted.
-- Everything is counted in `manifest.json` (hashes, seed, repo commit, failures); the build is deterministic.
+## Build
 
-Contents (build of 2026-12-08, reference date 2026-12-07): 151,546 train / 6,595 dev rows, 252,220 spans, 105 entities, negatives 17.7%.
-**The effect on accuracy is not measured.** Only a 48-row CPU smoke run of the trainer was done.
-
-## Rebuild and check (about 1 minute plus the download)
 ```
 pip install -r train/requirements-train.txt
-python train/dataset/fetch_nemotron.py                       # Nemotron train parquet
-python train/dataset/build_dataset.py                        # writes train/data/train_v2/ (refuses to overwrite)
-python train/dataset/build_dataset.py --verify train/data/train_v2
+python train/dataset/fetch_nemotron.py                              # public Nemotron-PII train split (CC BY 4.0)
+python train/dataset/build_dataset.py --config train/configs/dataset.yaml
+python train/dataset/build_dataset.py --verify train/data/builds/<version>
 ```
-Generated dates (dates of birth, clinical dates) are relative to `reference_date` in `dataset/config.yaml`, not to the day you build, so the same inputs give the same files on any day (BM-036; before this fix the data changed daily). Expected values for the inputs of 2026-12-08 (seed 20261207, reference date 2026-12-07, `entities_config.yaml` and `generate_data.py` as in the working tree of that day; a different hash means a different input, check `inputs_sha256` in the manifest before suspecting an error):
-- Nemotron parquet sha256: `9cb1a88c339ab84ddbc35ccdde4f6bb713300f5585881f9e02b8db1e0dfdbece`
-- `train_gliner.json`: `d8ddc6d9a192f555b08a250ec88e89a5b77d8782b12987a2460db2475f777eb7`
-- `dev_gliner.json`: `086c84826831707646f797feb7f6cba67fcdcfb66dd4f047a75f68d409a4ffce`
 
-## Train (needs a CUDA GPU; not started, waiting for the go-ahead)
-```
-python train/finetune.py \
-  --data  train/data/train_v2/train_gliner.json \
-  --dev-data train/data/train_v2/dev_gliner.json \
-  --out models/fine_tuned/pii_gliner_v2 --device cuda
-```
-- Starts from the base `urchade/gliner_large-v2.1` (default). Do not continue from the current model: it learned the old token mismatch.
-- `--out` must be a **new** folder. `models/fine_tuned/` is git-ignored; a folder like `models/pii_gliner_v2` is not, and would risk committing 1.7 GB of weights. `models/pii_gliner/` holds the current production model and is the rollback.
-- Estimate: 151,546 rows x 10 epochs at the old rate (3.5 ms per row-epoch) is about 1.5 h. Estimate only.
-- Before training, record `pip freeze > freeze.txt`. `requirements-train.txt` does not pin `transformers`/`accelerate` (BM-031).
+The build refuses to overwrite an existing output folder. Dates are relative to `reference_date` in the recipe, so the same inputs give the same files.
 
-## After training (do not deploy before this)
-Evaluate with the gate in `Ask-Bart/masker-eval` (`/verify`, `score_v1.py`) pointing at the new model, on the 100-row set and `validation_v1`. Proposed acceptance: no regression, and fewer spurious masks, fewer falsely masked hard-negative rows, and higher exact-boundary recall than the reference (413 / 31 of 42 / 0.513). The 100-row set is no longer a clean test (BM-027); `validation_v1` is the main measure. Also check on CUDA (BM-009).
+## Train (CUDA GPU required)
+
+```
+python train/finetune.py --hardware a100 --out models/runs/<new folder> \
+  --data train/data/builds/<version>/train_gliner.json --dev-data train/data/builds/<version>/dev_gliner.json
+python train/select_checkpoint.py --run models/runs/<new folder> --dev train/data/builds/<version>/dev_gliner.json
+```
+
+- `--out` must be a new folder, never one the service reads; `models/` is git-ignored.
+- Starts from `nvidia/gliner-PII` (set in the recipe); `--base-model` continues from another checkpoint.
+- Record `pip freeze` with each run. The best epoch is chosen by dev F1 (`select_checkpoint.py`), not by eval loss.
+
+## Put a new model into service
+
+1. Copy the four files of `models/runs/<run>/best` to a new folder under `models/`.
+2. Measure it: `python train/evaluate.py <test set>` with `path:` in `config.yaml` pointing at that folder. Compare with the model in service.
+3. If it is better, keep the new `path:` and restart. To go back, restore the old line.
+
+## Data sets
+
+| Set | Where | In git | Used for |
+|---|---|---|---|
+| Training and dev | `train/data/builds/<version>/` | no, built from the recipe | training, choosing the epoch |
+| Public sources | `train/data/raw/` | no, downloaded | input of the build |
+| `validation_v1.jsonl`, `validation_dataset.csv` | `tests/fixtures/` | yes | small regression sets |
+| `validation.jsonl` | `data/validation/` | no | main test set |
+| Sealed set | `$SEALED_TEST_DIR/data/validation_sealed_v1.jsonl` | no | final check, scored once |
+
+The build needs all four test files so it can keep their texts out of the training data; it stops when one is missing.
+
+## How the data is kept honest
+
+- Train and dev are split by template, so no phrasing leaks from train into dev.
+- A guard drops any row that copies test data (n-gram overlap and exact values); the build fails above the configured drop rate.
+- Rows longer than the model window or with a span wider than the model's span width are dropped and counted.
+- A per-label floor against the previous dataset stops a rebuild from silently thinning a label.
+- Text goes through the same cleaning production applies, and spans are re-aligned.
 
 ## Known limits
-- GLiNER cannot output a span wider than 12 tokens: most `url_with_pii`, 23% of `precise_geolocation`, 13% of `ip_address` values. Their rows are dropped; the pattern layer covers them (BM-032).
-- Label policy (`card_holder_name` vs `person_name`, BM-010) is a default in `dataset/config.yaml` (`nemotron_label_map`), not a decision.
-- Nemotron contributes about 4,900 rows; rows with ambiguous labels (`date`, `url`, `county`, `gender`, ...) are dropped.
-- Values are synthetic (Faker and fixed pools): real-world noise is thin.
-- The negative vocabulary was written after the v1 errors were seen, so v1 is not fully blind for those words.
+
+- GLiNER cannot output a span wider than 12 tokens, so long values (URLs, connection strings, private keys) are handled by regex rules, not by the model.
+- Values are synthetic (generators and fixed pools); real-world noise is thinner than in production text.
+- Accuracy claims need a held-out test set that was never used to tune the recipe.

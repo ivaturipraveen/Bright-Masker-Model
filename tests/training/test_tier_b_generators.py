@@ -1,4 +1,4 @@
-"""Tier B generators (T4, T5): 17 new entities with realistic, format-valid values. Validators below are written independently of the
+"""Tier B generators: 17 new entities with realistic, format-valid values. Validators below are written independently of the
 generators (Luhn, CPF/CNPJ check digits, Base58Check, base64url) so these tests are not circular.
 Run: .venv/bin/python -m pytest tests/test_tier_b_generators.py -q"""
 import base64
@@ -18,9 +18,9 @@ from dataset_core import tokenize  # noqa: E402
 from new_entities import load_registry  # noqa: E402
 from new_generators import build_defs  # noqa: E402
 
-REG = load_registry(ROOT / "train/dataset/new_entities.yaml")
+REG = load_registry(ROOT / "train/dataset/data/new_entities.yaml")
 TIER_B = sorted(e["id"] for e in REG if e["tier"] == "B")
-MAX_WIDTH = json.loads((ROOT / "models/pii_gliner/gliner_config.json").read_text())["max_width"] if (ROOT / "models/pii_gliner/gliner_config.json").exists() else 12
+MAX_WIDTH = json.loads((ROOT / "models/pii_gliner_nvidia/gliner_config.json").read_text())["max_width"] if (ROOT / "models/pii_gliner_nvidia/gliner_config.json").exists() else 12
 B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
@@ -146,7 +146,7 @@ def test_database_connection_strings_embed_a_scheme_and_stay_within_span_width()
 
 
 def test_every_closed_vocabulary_is_in_the_yaml_not_in_code():
-    vocab = yaml.safe_load((ROOT / "train/dataset/new_vocab.yaml").read_text(encoding="utf-8"))
+    vocab = yaml.safe_load((ROOT / "train/dataset/data/new_vocab.yaml").read_text(encoding="utf-8"))
     for k in ("medical_conditions", "medical_procedures", "marital_statuses", "sexual_orientations", "trade_unions"):
         assert len(vocab[k]) == len(set(vocab[k])) >= 7
     assert set(sample("marital_status")) <= set(vocab["marital_statuses"])

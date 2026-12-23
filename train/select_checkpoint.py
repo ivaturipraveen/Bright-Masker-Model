@@ -1,6 +1,6 @@
-"""Pick the best epoch of a fine-tuning run by dev-set F1 (not eval loss; BM-060).
+"""Pick the best epoch of a fine-tuning run by dev-set F1 (not eval loss).
 
-  python train/select_checkpoint.py --run models/finetune_runs/<run> --dev train/data/train_v3/dev_gliner.json [--threshold 0.5]
+  python train/select_checkpoint.py --run models/runs/<run> --dev train/data/builds/<version>/dev_gliner.json [--threshold 0.5]
 
 Scores every checkpoint-* folder with GLiNER's own evaluate(), copies the best to <run>/best and records all scores in training_summary.json.
 Needs gliner (GPU recommended). The selection logic itself is in train_recipe.py and is unit-tested."""

@@ -1,4 +1,4 @@
-"""Unit tests for builder.core (BM-024 tokenization, BM-027 contamination guard). Run:
+"""Unit tests for builder.core (tokenization, contamination guard). Run:
    Bright-Masker-Model/.venv/bin/python -m pytest tests/test_dataset_core.py -q"""
 import sys
 from pathlib import Path

@@ -1,7 +1,8 @@
-"""Core pieces of the train_v2 builder: tokenization identical to inference, template rendering with exact
-character offsets, and the contamination guard. No policy here: all numbers come from config/train_v2.yaml."""
+"""Core pieces of the dataset builder: tokenization identical to inference, template rendering with exact
+character offsets, and the contamination guard. No policy here: all numbers come from the recipe."""
 from __future__ import annotations
 
+import hashlib
 import re
 import string
 from functools import lru_cache
@@ -65,13 +66,19 @@ def _ngrams(text: str, n: int) -> set[str]:
     return {" ".join(w[i:i + n]) for i in range(len(w) - n + 1)}
 
 
+def value_held_out(value: str, fraction: float) -> bool:
+    """True for the share `fraction` of values kept out of training (stable hash of the lower-cased value): the unseen-value test draws from these."""
+    h = int(hashlib.sha256(("holdout:" + value.strip().lower()).encode("utf-8")).hexdigest()[:12], 16) / float(16 ** 12)
+    return h < fraction
+
+
 class Guard:
-    """Rejects training rows that copy test data (CLAUDE.md: never tune on test data).
+    """Rejects training rows that copy test data (never tune on test data).
     tests: iterable of (id, text, [pii values]). Runs in O(len(row)) per row after an O(total test text) build."""
 
     def __init__(self, tests, ngram: int, max_shared: int, min_value_chars: int, value_max_test_rows: int | None = None, ngram_tests=None):
         """value_max_test_rows: a value found in MORE test rows than this is vocabulary ("Christian", "high school"), not a leakable identifier, and is not
-        blocked by the value rule (the n-gram rule still applies). None = block every value (v2 to v3d behaviour).
+        blocked by the value rule (the n-gram rule still applies). None = block every value (the original behaviour).
         ngram_tests: rows whose text feeds the n-gram rule; default all of `tests`. (Test rows copied from Nemotron share its boilerplate with Nemotron train rows.)"""
         self.n, self.max_shared, self.min_value = ngram, max_shared, min_value_chars
         self._grams: set[str] = set()
@@ -102,7 +109,7 @@ def _canon(label: str) -> str:
 
 def conflict_groups(labels, extra=()) -> dict[str, int]:
     """label -> group id. Labels that are spellings of one another (first_name / 'first name') or that the config links
-    (a full name and its parts) share a group; a label of the same group as a positive must never be used as its negative (BM-068)."""
+    (a full name and its parts) share a group; a label of the same group as a positive must never be used as its negative."""
     parent: dict[str, str] = {}
 
     def find(x):
@@ -126,23 +133,27 @@ def conflict_groups(labels, extra=()) -> dict[str, int]:
     return {lab: ids.setdefault(find(lab), len(ids)) for lab in labels}
 
 
-def pick_negatives(positives, pool, groups, rng, max_k: int, hints=()) -> list[str]:
+def pick_negatives(positives, pool, groups, rng, max_k: int, hints=(), max_total: int | None = None) -> list[str]:
     """Explicit negative label types for one row: up to one per positive type (ratio 0..1 like the library default), capped at max_k,
-    never from a conflict group of any positive."""
+    never from a conflict group of any positive. max_total caps positives + negatives together (the trainer's label_sampling.max_types),
+    so the collator never has to drop a positive type to fit its label list."""
     pos = sorted(set(positives))
-    if not pos:       # a no-PII row: GLiNER would otherwise train it against an empty type list (BM-074); use the keyword's label (hint) plus others
-        out = [h for h in dict.fromkeys(hints) if h in groups][:max_k]
+    k_cap = max(0, min(max_k, max_total - len(pos))) if max_total is not None else max_k
+    if not pos:       # a no-PII row: GLiNER would otherwise train it against an empty type list; use the keyword's label (hint) plus others
+        out = [h for h in dict.fromkeys(hints) if h in groups][:k_cap]
         rest = sorted(set(pool) - set(out))
-        k = min(len(rest), rng.randint(max(1, len(out)), max_k) - len(out))
-        return out + rng.sample(rest, max(0, k))
+        k = min(len(rest), rng.randint(min(max(1, len(out)), k_cap), k_cap) - len(out))
+        return out + rng.sample(rest, max(0, k)) if k_cap else []
+    if k_cap == 0:
+        return []
     blocked = {groups[p] for p in pos if p in groups}
     cands = sorted({p for p in pool if groups.get(p) not in blocked})
-    k = min(max_k, rng.randint(0, len(pos)), len(cands))
+    k = min(k_cap, rng.randint(0, len(pos)), len(cands))
     return rng.sample(cands, k)
 
 
 def strip_keyword_prefix(text: str, start: int, end: int, pattern: str, keep_if: str = "") -> tuple[int, int]:
-    """A tagged value must not contain its own keyword ("DEA No: LL7400131" -> "LL7400131", BM-073). Returns the narrowed (start, end);
+    """A tagged value must not contain its own keyword ("DEA No: LL7400131" -> "LL7400131"). Returns the narrowed (start, end);
     unchanged when nothing follows the keyword or the value matches keep_if."""
     import re
     value = text[start:end]

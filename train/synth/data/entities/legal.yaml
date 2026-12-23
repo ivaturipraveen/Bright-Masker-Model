@@ -1,0 +1,131 @@
+# Law enforcement / court / records entities. Values are code-like (PREFIX-digits); the label is decided by the keyword, so these are the main contrast-group members.
+warrant_data:
+  domains: [law_enforcement, legal]
+  cues: ["warrant number", "arrest warrant", "search warrant", "warrant no.", "bench warrant", "warrant ID", "warrant record", "warrant reference", "warrant #"]
+  frames: ["Warrant number: {v}", "A bench warrant, no. {v}, was issued for failure to appear.", "Search warrant {v} was executed at dawn.", "Arrest warrant {v} remains active.", "Warrant - {v}", "The judge signed warrant {v}."]
+  values: ["BW-<d:4>-<d:7>", "WRT-<d:7>", "WARR-<d:7>", "WARRANT-<d:4>-<d:7>", "SW<d:8>", "<d:2>-W-<d:6>", "AW-<d:4>-<d:6>"]
+incident_report:
+  domains: [law_enforcement, transportation]
+  cues: ["incident report number", "incident number", "IR number", "report number", "incident ID", "police report number", "event number", "incident no.", "call number", "complaint number"]
+  frames: ["Incident report: {v}", "Incident {v} was logged at {@time_of_day}.", "Police report no. {v} was filed.", "Please reference report number {v} with your insurer.", "Event number - {v}", "See incident {v} for the officer's narrative."]
+  values: ["INC-<d:4>-<d:8>", "IR-<d:8>", "PR#<d:12>", "<d:4>-<d:6>", "OPERATIONAL-EVENT-<d:8>", "RPT<d:9>", "<d:2>-<d:6>", "CAD<d:8>"]
+fbi_number:
+  domains: [law_enforcement]
+  cues: ["FBI number", "FBI no.", "FBI #", "FBI identification number", "FBI file number", "FBI record number", "UCN", "FBI number", "FBI #", "FBI file number", "UCN", "Universal Control Number", "FBI identification number"]
+  frames: ["FBI number: {v}", "The subject's FBI no. is {v}.", "NCIC lookup by FBI# {v} returned two records.", "FBI file {v} was requested.", "FBI - {v}", "His FBI number is {v}, according to the rap sheet.", "FBI # {v} appears on the fingerprint card.", "The NCIC response lists FBI file number {v}.", "UCN {v} was returned by the criminal history check.", "Applicant FBI ID: {v}.", "Background check returned FBI number {v} with no disqualifying record.", "pls confirm the fbi no. {v} for the applicant", "Subject identified by FBI number {v} and state ID.", "Rap sheet header: Name, DOB, FBI {v}.", "The arrest record was linked to FBI number {v}."]
+  values: ["<d:6><ch:A|B|C|D|E|F|G><ch:A|B|C|D><d:1>", "FBI <d:7>", "FBI#<d:7>", "<d:7>", "FITI-<d:7>", "<d:6>LA<d:1>", "FEDERAL-RECORD-<d:7>"]
+chri:
+  domains: [law_enforcement, government]
+  cues: ["CHRI", "criminal history record", "criminal history number", "rap sheet ID", "criminal record number", "CHRI number", "criminal history record information", "background check record", "criminal history record", "CHRI record", "criminal history SID", "state identification number for criminal history", "rap sheet SID", "criminal history information number"]
+  frames: ["CHRI: {v}", "Criminal history record {v} was released to the employer.", "Background check returned CHRI {v}.", "Rap sheet ID - {v}", "Access to CHRI {v} requires authorization.", "Criminal history record information, SID {v}, was released to the employer.", "CHRI {v} was requested for the licensing review.", "The state rap sheet lists SID {v}.", "Criminal history lookup for state ID {v} came back clear.", "Per the DOJ response, criminal history number {v}.", "Record request refers to CHRI number {v}.", "can you pull the rap sheet for SID {v}?", "Fingerprint-based check: criminal history ID {v}.", "State criminal history file no. {v} is sealed.", "Applicant's criminal history identifier: {v}."]
+  values: ["CHRI <d:8>", "OHI-<d:8>", "BCHI-<d:8>", "CIR-<d:8>", "PROTECTED-CRIMINAL-<d:8>", "CH<d:9>", "<L:3>-<d:7>"]
+arrest_record:
+  domains: [law_enforcement]
+  cues: ["arrest record", "arrest number", "booking number", "arrest ID", "arrest report number", "booking ID", "arrest record number", "custody arrest number"]
+  frames: ["Arrest record: {v}", "Booking number {v} was assigned at intake.", "The arrest, report {v}, occurred on Friday.", "Arrest ID - {v}", "See arrest record {v} for the charges.", "He was processed under arrest number {v}."]
+  values: ["ARREST-INCIDENT-<d:8>", "CIF-<d:8>", "LECF-<d:8>", "CAR-<d:8>", "BKG-<d:7>", "ARR<d:9>", "<d:4>-<d:6>", "A<d:8>"]
+incarceration_info:
+  domains: [law_enforcement]
+  cues: ["inmate number", "prison ID", "incarceration record", "inmate ID", "jail ID", "DOC number", "custody number", "offender ID", "correctional facility record", "booking record (jail)", "inmate no."]
+  frames: ["Inmate number: {v}", "DOC number {v} is housed in the north wing.", "Inmate {v} was transferred to a minimum security facility.", "Visitor request for offender ID {v}.", "Custody record - {v}", "Jail ID {v} appears on the roster."]
+  values: ["JAIL-ID<d:6>", "DOC-<d:7>", "PRISON-RECORD-<d:8>", "CUSTODY-<d:8>", "INM<d:7>", "<L:1><d:7>", "<d:6>", "<d:2>-<L:1>-<d:4>", "<d:7>"]
+probation_record:
+  domains: [law_enforcement, legal]
+  cues: ["probation number", "probation record", "probation ID", "probation case number", "probation file", "PO case number", "probation reference"]
+  frames: ["Probation number: {v}", "Probation record {v} shows two violations.", "He reports monthly under probation ID {v}.", "Probation file - {v}", "The officer opened probation case {v}."]
+  values: ["PROB#<d:6>", "PR-<d:6>", "PROB-ID-<d:6>", "PROBATION-DOC-<d:6>", "<d:6>", "PRB<d:7>", "<d:4>-PB-<d:5>"]
+parole_record:
+  domains: [law_enforcement]
+  cues: ["parole number", "parole record", "parole ID", "parole case number", "parole file", "parolee ID", "parole reference"]
+  frames: ["Parole number: {v}", "Parole record {v} was updated after the hearing.", "Parolee {v} missed his check-in.", "Parole ID - {v}", "Board review of parole file {v} is set for May."]
+  values: ["PAR-ID-<d:6>", "PAR-<d:6>", "PRLE-<d:6>", "PARN-<d:6>", "PAROLE-<d:7>", "<d:2>-PA-<d:5>", "P<d:7>"]
+supervised_release:
+  domains: [law_enforcement, legal]
+  cues: ["supervised release number", "post-release supervision ID", "supervision number", "supervised release case", "release supervision record", "SR number", "federal supervision ID"]
+  frames: ["Supervised release no.: {v}", "Supervision record {v} lists the conditions.", "He is under supervised release, file {v}.", "Post-release supervision ID - {v}", "Officer review of SR {v} is due."]
+  values: ["SR-<d:6>", "POSTRELEASE<d:6>", "USPO-<d:6>", "SUP-REL-<d:5>", "SUPREL#<d:6>", "<d:2>-SR-<d:5>"]
+protection_orders:
+  domains: [law_enforcement, legal]
+  cues: ["protection order number", "restraining order", "order of protection", "protective order case", "TRO number", "restraining order number", "PO number (protection)", "protection order ID", "stay-away order number"]
+  frames: ["Protection order: {v}", "Restraining order {v} was served on Tuesday.", "The court granted order of protection {v}.", "Violation of protective order {v} was reported.", "TRO - {v}", "Petition for restraining order {v} is pending."]
+  values: ["POR<d:7>", "POTN-<d:4>-<d:9>", "PCT-<d:4>-<d:9>", "ORDER-<d:4>-<d:9>", "TRO-<d:4>-<d:5>", "<d:9>", "RO<d:2>-<d:6>"]
+identity_theft_victims:
+  domains: [law_enforcement, banking]
+  cues: ["identity theft report", "ID theft case", "identity theft victim record", "identity theft complaint number", "FTC identity theft report", "victim case number", "identity theft incident", "identity theft case number", "ID theft complaint reference", "FTC identity theft report", "victim of identity theft file", "fraud victim affidavit number", "identity theft police report"]
+  frames: ["Identity theft report: {v}", "FTC report {v} was attached to the dispute.", "Identity theft case {v} was opened for the victim.", "Victim record - {v}", "The credit bureaus received identity theft complaint {v}.", "The FTC identity theft report number is {v}.", "She filed an identity theft complaint, reference {v}.", "Our fraud team opened victim file {v} after the stolen-credentials alert.", "Identity theft affidavit {v} is attached to the dispute.", "Police report {v} documents the identity theft.", "Quote {v} to the credit bureaus so they place the fraud alert.", "he's a victim of identity theft (case {v}) so please freeze the account", "Victim assistance case {v} was assigned to an advocate.", "Fraud victim record - {v}.", "Re: identity theft report {v}, documents enclosed."]
+  values: ["IDENTITY-THEFT-INFO-<d:7>", "IFIR-<d:7>", "IPIF-<d:7>", "VICTIM-IDENTITY-<d:7>", "IDENTITY-THEFT-INCIDENT-<d:7>", "IDT-<d:8>", "<d:8>"]
+foreign_fugitives:
+  domains: [law_enforcement]
+  cues: ["foreign fugitive record", "Interpol notice", "red notice", "foreign wanted ID", "fugitive from abroad", "extradition case", "foreign fugitive file", "Interpol reference"]
+  frames: ["Red notice: {v}", "Interpol notice {v} was circulated to member states.", "Foreign fugitive file {v} was opened.", "Extradition request tied to {v}.", "Foreign wanted record - {v}"]
+  values: ["IFDF-<d:7>", "CBFR-<d:7>", "FOREIGN-WANTED-<d:7>", "GFIN-<d:7>", "IFI-<d:7>", "<d:4>/<d:5>", "RN-<d:4>-<d:6>"]
+gang_terrorist_member:
+  domains: [law_enforcement]
+  cues: ["gang member record", "gang database ID", "terrorist watchlist ID", "gang affiliation record", "watchlist entry", "known gang member file", "STG record", "gang intelligence ID", "terrorist screening ID"]
+  frames: ["Gang database ID: {v}", "Watchlist entry {v} was flagged at screening.", "Gang affiliation record {v} was reviewed.", "Known member file - {v}", "STG intelligence record {v} was updated."]
+  values: ["GAR-<d:7>", "GANG-<d:7>", "GANG-SURVEILLANCE-<d:7>", "TERRORIST-<d:7>", "GMRN-<d:7>", "TSDB-<d:8>", "WL-<d:7>"]
+wanted_person_report:
+  domains: [law_enforcement]
+  cues: ["wanted person report", "wanted notice", "fugitive warrant", "wanted person ID", "wanted flyer number", "WP report", "wanted file number", "APB number"]
+  frames: ["Wanted person report: {v}", "Wanted notice {v} was posted to the bulletin.", "Fugitive file - {v}", "APB {v} is active in three counties.", "WP report {v} lists the suspect's last known address."]
+  values: ["WANTED-PERSON-TRACKING-<d:6>", "WANTED-PERSON-DOC-<d:6>", "WANT-PER-<d:6>", "WP-<d:4>-<d:6>", "WANTED-<d:6>", "APB<d:7>"]
+missing_person_report:
+  domains: [law_enforcement]
+  cues: ["missing person report", "NamUs case number", "missing person case", "missing persons ID", "MP report number", "missing child alert number", "missing person file", "missing persons case ref", "report of a missing teenager", "silver alert number", "amber alert reference", "NamUs record", "welfare check missing report"]
+  frames: ["Missing person report: {v}", "NamUs case {v} was updated with new photos.", "Missing person file {v} remains open.", "Alert number - {v}", "Detectives re-opened missing person case {v}.", "Mom filed a missing person report this morning, ref {v}.", "Silver Alert {v} was issued for the 81-year-old man.", "Amber Alert reference {v} is active statewide.", "Missing person file {v} was transferred to the cold case unit.", "Detective notes: MP case {v}, last seen near the bus station.", "pls update missing persons report {v} with the new photo", "NamUs profile {v} matches the unidentified remains.", "The family can quote {v} when calling about the missing person.", "Missing child report - case {v} - status: open.", "Welfare check turned into missing person case {v}."]
+  values: ["NAMUS-<d:6>", "MISSING-PERSON-CASE-<d:5>", "MISSING-PERSON-DOC-<d:6>", "MPR-<d:6>", "NAMUS-MP-<d:6>", "MP<d:4>-<d:5>"]
+sex_offender_report:
+  domains: [law_enforcement]
+  cues: ["sex offender registry number", "SORN", "registry ID", "sex offender registration", "offender registry record", "registered offender ID", "SOIR number"]
+  frames: ["Sex offender registry no.: {v}", "Registry record {v} was verified during the address check.", "SORN {v} requires annual renewal.", "Registered offender ID - {v}", "Compliance check on registry status {v}."]
+  values: ["SORN-<d:7>", "SEX-OFFENDER-REGISTRY-<d:7>", "REGISTRY-STATUS-<d:7>", "SOIR-<d:7>", "ORR-<d:5>", "SO<d:8>"]
+stolen_vehicle:
+  domains: [law_enforcement, insurance, transportation]
+  cues: ["stolen vehicle report", "stolen car report number", "vehicle theft case", "auto theft report", "stolen vehicle record", "theft report (vehicle)", "stolen vehicle ID", "NCIC stolen vehicle entry"]
+  frames: ["Stolen vehicle report: {v}", "Auto theft report {v} was filed this morning.", "NCIC entry for stolen vehicle {v}.", "Vehicle theft case - {v}", "Insurance claim refers to stolen vehicle record {v}."]
+  values: ["STOLEN-VEHICLE-REGISTRY-<d:6>", "MOTOR-VEHICLE-THEFT-<d:7>", "<d:7>", "STV-<d:6>", "NCIC-SV-<d:7>", "AT<d:4>-<d:6>"]
+stolen_guns:
+  domains: [law_enforcement]
+  cues: ["stolen firearm report", "stolen gun report number", "firearm theft case", "stolen weapon record", "stolen firearm entry", "gun theft report", "WIR number", "NCIC gun file"]
+  frames: ["Stolen firearm report: {v}", "Firearm theft case {v} was entered into NCIC.", "Stolen weapon record - {v}", "The owner reported the gun stolen under report {v}.", "Trace request for stolen firearm entry {v}."]
+  values: ["WIR-<d:7>", "FIREARM-INCIDENT-<d:6>", "WIRE-<d:7>", "SGR-<d:7>", "<d:7>", "GUN-<d:4>-<d:5>"]
+stolen_license_plate:
+  domains: [law_enforcement, transportation]
+  cues: ["stolen plate report", "stolen license plate record", "plate theft case", "plate theft report number", "stolen tag report", "license plate theft entry", "plate stolen from the car", "license plate was swiped", "stolen tag alert", "plate theft complaint", "stolen plate flag in NCIC", "report for a stolen registration plate"]
+  frames: ["Stolen plate report: {v}", "Plate theft case {v} was opened.", "License plate theft entry - {v}", "The stolen tag was reported under {v}.", "Entry {v} flags the plate as stolen.", "Someone took the plates off my truck last night; the police gave me report {v}.", "Plate theft complaint {v} was logged at the front desk.", "NCIC shows the tag as stolen under entry {v}.", "Officer note: stolen license plate, file no. {v}.", "Reference {v} (stolen plate) must be quoted when the DMV issues a replacement.", "can u check the stolen tag report {v}? i think the plate was lifted from the lot", "Stolen plate entry: {v}. Vehicle remains in the owner's possession.", "Insurance asked for the plate theft report number, which is {v}.", "The stolen registration plate case {v} was closed after recovery.", "Please reference {v} on the replacement plate application; the original plate was stolen."]
+  values: ["PLATE-THEFT-<d:6>", "MLPR-<d:9>", "SLPR-<d:9>", "DFS-<d:4>", "<L:2>-<L:3><d:4>", "PT<d:8>"]
+stolen_boats:
+  domains: [law_enforcement, insurance]
+  cues: ["stolen boat report", "stolen vessel record", "boat theft case", "marine theft report", "stolen watercraft record", "vessel theft entry", "boat theft complaint", "stolen vessel entry", "stolen outboard report", "marine theft case number", "stolen watercraft"]
+  frames: ["Stolen boat report: {v}", "Vessel theft case {v} was reported to the harbor patrol.", "Marine theft report - {v}", "Recovery record for the stolen vessel: {v}.", "The outboard theft is tracked as {v}.", "Harbor patrol logged the stolen boat under {v}.", "Stolen vessel entry {v} includes the hull identification number.", "My boat was taken from the marina; the report number is {v}.", "Marine theft case {v} remains open.", "Watercraft theft report - {v}.", "Coast guard notified for stolen boat {v}.", "Insurer needs the theft report {v} for the stolen outboard.", "pls add {v} to the stolen watercraft list", "Stolen jet ski report: {v}.", "Recovery of the stolen vessel closed case {v}."]
+  values: ["BOAT-STL-<d:7>", "MARINE-INVESTIGATION-<d:7>", "WPLR-<d:7>", "VESSEL-RECOVERY-<d:7>", "MTIF-<d:6>", "BT<d:8>"]
+stolen_securities:
+  domains: [law_enforcement, banking]
+  cues: ["stolen securities report", "stolen bond record", "securities theft case", "stolen stock certificate", "SII record", "stolen securities entry"]
+  frames: ["Stolen securities report: {v}", "Stock certificate theft case {v} was entered.", "Bond recovery file - {v}", "Securities theft is logged as {v}.", "The broker flagged record {v}."]
+  values: ["STOCK-RECOVERY-<d:7>", "SECURITIES-RECOVERY-<d:6>", "BOND-RECOVERY-<d:7>", "SSI-<d:7>", "STOLEN-SECURITIES-<d:7>", "SEC<d:8>"]
+stolen_articles:
+  domains: [law_enforcement, insurance]
+  cues: ["stolen property report", "stolen article record", "property theft case", "stolen items report", "lost property record", "stolen article entry", "theft of personal property"]
+  frames: ["Stolen property report: {v}", "Property theft case {v} lists the missing jewelry.", "Stolen article entry - {v}", "Report {v} describes the stolen items.", "Recovered goods match theft record {v}."]
+  values: ["SII-<d:6>", "STOLEN-ASSET-<d:7>", "RSPR-<d:7>", "LOST-PROPERTY-<d:7>", "SATN-<d:7>", "SA<d:8>"]
+driver_history:
+  domains: [transportation, insurance, law_enforcement]
+  cues: ["driving record number", "DMV record", "driver history report", "driving history ID", "DMV record number", "MVR number", "driver abstract number", "driving record"]
+  frames: ["Driving record: {v}", "MVR {v} shows two moving violations.", "DMV record number {v} was pulled for underwriting.", "Driver history report - {v}", "Abstract {v} lists the points on the license."]
+  values: ["DBH-<d:9>", "DMV-<d:8>", "DH<d:9>", "DRH-<d:9>", "PDH-<d:9>", "MVR<d:8>"]
+student_records_ferpa:
+  domains: [education]
+  cues: ["student record", "transcript", "education record", "grade report", "academic record", "FERPA record", "enrollment record", "GPA", "student file"]
+  frames: ["Transcript: {v}", "The student's {v} was released to the parent.", "Academic record - {v}", "Education record {v} requires FERPA consent.", "Grade report {v} was uploaded to the portal."]
+  values: ["STUDENT-REC-<d:7>", "GPA <num:1-3>.<d:2>, enrolled in <num:6-21> credit hours", "Graduation Clearance Record", "Hearing Outcome Report", "TR-<d:7>", "<ch:Fall|Spring|Summer> transcript", "ENR-<d:7>"]
+performance_evaluation:
+  domains: [hr]
+  cues: ["performance review", "performance rating", "appraisal", "evaluation", "annual review score", "performance evaluation", "review rating", "360 feedback", "performance grade"]
+  frames: ["Performance rating: {v}", "Her annual review came back as {v}.", "Appraisal - {v}", "Manager comments: {v}", "He received {v} in the mid-year evaluation."]
+  values: ["Grade <ch:A|B|C|D|F>", "<num:1-4>.<d:2>/4.0", "<ch:Exceeds expectations|Meets expectations|Needs improvement|Outstanding|Unsatisfactory|Below expectations>", "<ch:Employee demonstrates strong analytical thinking and leadership|Consistently misses deadlines and needs coaching|Collaborates well and mentors junior staff>", "performance_review_<num:2020-2026>.pdf", "<num:1-5> out of 5"]
+employment_history:
+  domains: [hr, government, banking]
+  cues: ["employment history", "previous employer", "work history", "past employment", "former employer", "career history", "previous position", "work experience"]
+  frames: ["Previous employer: {v}", "Employment history: {v}", "She worked at {v} for six years.", "Prior experience - {v}", "He joined from {v} last spring."]
+  values: ["<pool:occupation> at <pool:company_stem> <ch:Logistics|Systems|Group|Partners|Industries>", "<pool:company_stem> <ch:Corp|Inc|LLC|Ltd|GmbH> (<num:1-15> years)", "<pool:occupation>, <pool:company_stem> <ch:Solutions|Holdings|Labs>", "<pool:company_stem> <ch:Energy|Foods|Media|Health> | <pool:occupation>"]

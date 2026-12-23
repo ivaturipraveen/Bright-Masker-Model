@@ -1,0 +1,142 @@
+# Context groups: Title-Case product names that are NOT people/orgs (hard negatives), coordinated names, employee directories and tables,
+# names in hard formats (ALL CAPS, lower-case chat, "Last, First", CSV). Values are drawn per field occurrence (every {field} is an independent draw).
+# Field syntax in a frame: {name} or {name:upper|lower|title}; a trailing digit only makes a second independent draw ({first2}). [[rowkey]] expands to 2-4 copies of rows[rowkey].
+# fields: label = entity id tagged (null = untagged filler); from = fake:<Faker method> | entity:<entity id generator> | list:<name> | listn:<name> (2-3 distinct, joined by `joiners`) | combo:<a>,<b>.
+# Policy (same as the rest of the recipe): a first and a last name are two spans, a lone given name is first_name, titles / suffixes / joining words stay outside; a job title is occupation_title
+# (as in "Job title: {v}" rows); EMP-style ids are employee_id. Change a value => a new dataset version.
+max_redraws: 6                       # a tagged value that equals a test-set identifier is drawn again this many times (the guard still checks the finished row)
+fields:
+  first:    {label: first_name, from: "fake:first_name"}
+  last:     {label: last_name, from: "fake:last_name"}
+  email:    {label: email_address, from: "entity:email_address"}
+  phone:    {label: phone_number, from: "entity:phone_number"}
+  emp:      {label: employee_id, from: "entity:employee_id"}
+  role:     {label: occupation_title, from: "list:roles"}
+  product:  {label: null, from: "combo:product_head,product_tail"}
+  products: {label: null, from: "listn:product_names"}
+  codename: {label: null, from: "list:codenames"}
+  dept:     {label: null, from: "list:departments"}
+  title:    {label: null, from: "list:titles"}
+joiners:
+  two: [" and ", " & ", " plus ", ", "]
+  last_join: [", and ", " and ", " & ", ", "]     # 3 items: joined by ", " and the last one by one of these
+lists:
+  titles: [Dr, Dr., Mr, Mrs, Ms, Prof, Mr., Ms.]
+  departments: [Finance, Legal, Support, Marketing, Operations, Procurement, Facilities, Compliance, Security, Payroll, Logistics, Research]
+  codenames: [Falcon, Orion, Nimbus, Granite, Harbor, Lighthouse, Quasar, Vector, Cobalt, Summit, Ember, Aurora, Zephyr, Monolith, Beacon, Tundra, Meridian, Catalyst, Horizon, Anvil]
+  roles: [Software Engineer, Senior Engineer, Product Manager, Account Executive, HR Business Partner, Data Analyst, Support Specialist, Financial Controller, Operations Lead, Sales Director, Nurse Practitioner, Paralegal, Marketing Coordinator, Site Reliability Engineer, Office Manager, Recruiter, QA Analyst, Security Officer, Warehouse Supervisor, Chief Financial Officer, Staff Accountant, Customer Success Manager, Designer, Pharmacist, Project Manager, Network Administrator, Legal Counsel, Receptionist]
+  product_head: [Voice, Email, Billing, Report, Admin, Customer, Invoice, Workflow, Smart, Team, Live, Quick, Data, Audit, Order, Ticket, Content, Asset, Inventory, Payment, Calendar, Knowledge, Survey, Contract, Insight, Release, Alert, Mobile, Partner, Document]
+  product_tail: [Agent, Automation, Dashboard, Portal, Builder, Studio, Hub, Manager, Tracker, Center, Console, Planner, Assistant, Gateway, Analyzer, Scheduler, Explorer, Workspace, Connector, Exporter, Designer, Monitor, Inbox, Vault, Wizard]
+  product_names: [Voice Agent, Email Automation, Admin Dashboard, Billing Portal, Report Builder, Smart Search, Team Inbox, Live Chat, Workflow Designer, Audit Trail, Order Tracker, Knowledge Base, Contract Vault, Release Planner, Partner Portal, Mobile Console, Insight Studio, Data Connector, Asset Manager, Ticket Router, Payment Gateway, Survey Builder, Calendar Sync, Document Scanner, Alert Center, Inventory Planner, Content Hub, Quick Actions, Custom Fields, Role Manager, Usage Analytics, Single Sign-On, Bulk Import, Auto Reply, Priority Queue, Shared Folders]
+rows:
+  md_row: "| {first} {last} | {role} | {email} | {phone} | {emp} |"
+  dash_row: "{first} {last} — {role} — {email} — {phone} — {emp}"
+  endash_row: "{first} {last} – {role} – {email} – {phone} – {emp}"
+  hyphen_row: "{first} {last} - {role} - {email} - {phone} - {emp}"
+  pipe_row: "{first} {last} | {role} | {email} | {phone} | {emp}"
+  tab_row: "{first} {last}\t{role}\t{email}\t{phone}\t{emp}"
+  csv_row: "{emp},{first} {last},{role},{email},{phone}"
+  csv_lf_row: "{emp},\"{last}, {first}\",{role},{phone}"
+  short_row: "{first} {last} ({role}) {email} {emp}"
+  lastfirst_row: "{last}, {first} — {role} — {emp} — {email}"
+  contact_row: "{first} {last}: {email}, {phone}"
+  csv_name_row: "{last},{first},{email},{phone}"
+groups:
+  product_negatives:
+    frames:
+      - "Our platform has three modules: {products}."
+      - "Modules: {products}"
+      - "The suite includes {products}."
+      - "Release notes: added {product} and improved {product}."
+      - "Release 4.{codename}: new {product}, updated {product}, fixed the {product} export."
+      - "Menu: Home | {product} | {product} | Settings"
+      - "Go to Settings > {product} to enable it."
+      - "Click {product} in the left sidebar, then choose {product}."
+      - "Project {codename} ships next quarter with {products}."
+      - "Sprint goals: finish {product}, start {product}, demo to the {dept} team."
+      - "The {product} and {product} are available on every plan."
+      - "Users asked for a faster {product}; the {product} team is on it."
+      - "Roadmap: Q1 {product}; Q2 {product}; Q3 {products}."
+      - "Feature flags: {product}, {product}, {product}."
+      - "{product} — now with {product} built in."
+      - "Welcome to {product}! Start with the {product} tour."
+      - "Known issue: the {product} sometimes hides the {product} tab."
+      - "Training covers {products} for the {dept} team."
+      - "Codename {codename} is the internal name for the {product}."
+      - "Integrations: {products}; coming soon: {product}."
+      - "We migrated {product} to the new {product} last night."
+      - "Tickets about {product} and {product} doubled this week."
+      - "Did you try the {product}? It replaces the old {product}."
+      - "| Feature | Status |\n| {product} | live |\n| {product} | beta |"
+      - "Changelog\n- {product}: faster loading\n- {product}: new filters\n- {product}: bug fixes"
+      - "the {product} and {product} are down again, pls check"
+      - "demo agenda: {products}, then Q&A"
+  coordinated_names:
+    frames:
+      - "Please send it to {first} and CC {first2}."
+      - "to {first} and CC {first2}"
+      - "Dear {first} and {first2},"
+      - "Dear {first}, {first2} and {first3},"
+      - "Hi {first} and {first2}, the files are ready."
+      - "To: {first} {last}; Cc: {first2} {last2}"
+      - "To: {first} {last}, {first2} {last2}\nCc: {first3} {last3}"
+      - "To: {first} {last}; {first2} {last2}; Cc: {first3} {last3}"
+      - "I am cc'ing {first}, {first2} and {first3} on this thread."
+      - "cc'ing {first} and {first2}"
+      - "Ask {first} and {first2} to review the draft."
+      - "ask {first} and {first2} about it"
+      - "Thanks {first} and {first2} for joining."
+      - "Meeting with {first} {last} and {first2} {last2} on Friday."
+      - "{first} and {first2} will present; {first3} {last3} will moderate."
+      - "Copying {first} {last}, {first2} {last2} and {first3} {last3}."
+      - "Forward this to {first} & {first2}."
+      - "Hello {first}, {first2}, and {first3}!"
+      - "Approved by {first} {last} and {first2} {last2}."
+      - "Reply-all: {first} / {first2} / {first3}, please confirm."
+      - "Looping in {first} and {first2}; bcc {first3}."
+      - "Attendees: {first} {last}, {first2} {last2} and {first3} {last3}"
+      - "who is covering? {first} or {first2}?"
+      - "Both {first} and {first2} signed the form."
+      - "{title} {last} and {title} {last2} will see you now."
+  directory:
+    frames:
+      - "Team directory\n[[dash_row]]"
+      - "Employee directory:\n[[endash_row]]"
+      - "Staff list\n[[hyphen_row]]"
+      - "Directory | Name | Role | Email | Phone | ID\n[[pipe_row]]"
+      - "| Name | Role | Email | Phone | Employee ID |\n|---|---|---|---|---|\n[[md_row]]"
+      - "Name\tRole\tEmail\tPhone\tID\n[[tab_row]]"
+      - "employee_id,name,role,email,phone\n[[csv_row]]"
+      - "id,name,title,phone\n[[csv_lf_row]]"
+      - "Contacts for the {dept} team\n[[contact_row]]"
+      - "On-call roster:\n[[short_row]]"
+      - "Org chart export\n[[lastfirst_row]]"
+      - "Who to ask:\n[[dash_row]]\nSee {products} docs for details."
+      - "{first} {last} — {role} — {email} — {phone} — {emp}"
+      - "{first} {last} | {role} | {email} | {phone} | {emp}"
+      - "{emp} | {first} {last} | {role}"
+      - "| {first} {last} | {role} | {emp} |"
+      - "Contact the {dept} lead: {first} {last}, {role}, {email}, {phone}."
+      - "last,first,email,phone\n[[csv_name_row]]"
+  hard_formats:
+    frames:
+      - "KARIMI, FEDERICO MD"
+      - "Patient: {last:upper}, {first:upper} MD"
+      - "ATTENDING: {last:upper}, {first:upper}"
+      - "SIGNED BY {first:upper} {last:upper}"
+      - "{title:lower} {first:lower} {last:lower} said the meeting moved"
+      - "dr {first:lower} {last:lower} said hes out today"
+      - "hey did {first:lower} {last:lower} send the invoice yet"
+      - "pls ask {first:lower} and {first2:lower} to call me"
+      - "ty {first:lower}, will forward to {first2:lower} {last2:lower}"
+      - "Applicant: {last}, {first}"
+      - "Name (Last, First): {last}, {first}"
+      - "{last}, {first}; {last2}, {first2}; {last3}, {first3}"
+      - "{last}, {first} MD"
+      - "RE: {first:upper} {last:upper} - ACCOUNT REVIEW"
+      - "PREPARED BY: {first:upper} {last:upper}\nREVIEWED BY: {first2:upper} {last2:upper}"
+      - "name,email\n{first} {last},{email}\n{first2} {last2},{email}"
+      - "[[csv_name_row]]"
+      - "first_name,last_name\n{first},{last}\n{first2},{last2}"
+      - "{last:upper}, {first:upper}\n{last2:upper}, {first2:upper}"
+      - "dear {first:lower}, thanks for the update. regards, {first2:lower} {last2:lower}"

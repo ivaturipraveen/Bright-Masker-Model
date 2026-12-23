@@ -1,5 +1,5 @@
-"""Pure helpers for the fine-tuning recipe (T9, BM-060): load and validate settings, build trainer arguments, pick the best checkpoint
-by F1, protect the production model folder, and write a run record. No torch/gliner import, so it is unit-tested (tests/test_train_recipe.py)."""
+"""Pure helpers for the fine-tuning recipe: load and validate settings, build trainer arguments, pick the best checkpoint
+by F1, protect the folders the service reads, and write a run record. No torch/gliner import, so it is unit-tested (tests/training/test_train_recipe.py)."""
 from __future__ import annotations
 
 import hashlib
@@ -54,18 +54,19 @@ def pick_best(scores: dict[str, float]) -> str:
     return max(sorted(scores), key=lambda c: (scores[c], c))
 
 
-def check_out_dir(out: Path, production: Path) -> None:
-    """A run writes to a new (or empty) folder, never over the production model or an earlier run."""
-    out, production = Path(out).resolve(), Path(production).resolve()
-    if out == production or production in out.parents:
-        raise RecipeError(f"refusing to write into the production model folder {production}")
+def check_out_dir(out: Path, served: list[Path]) -> None:
+    """A run writes to a new (or empty) folder, never over a model the service uses or an earlier run."""
+    out = Path(out).resolve()
+    for folder in (Path(p).resolve() for p in served):
+        if out == folder or folder in out.parents:
+            raise RecipeError(f"refusing to write into {folder}, a model of config.yaml")
     if out.exists() and any(out.iterdir()):
         raise RecipeError(f"output folder {out} is not empty: use a new folder per run")
 
 
 def build_run_record(r: dict, data_dir: Path, seed: int, versions: dict, code_state: dict, train_examples: int, dev_examples: int,
                      elapsed_s: float, checkpoint_scores: dict | None) -> dict:
-    """Everything needed to reproduce or audit a run (BM-031): recipe, dataset identity, code state, library versions, scores."""
+    """Everything needed to reproduce or audit a run: recipe, dataset identity, code state, library versions, scores."""
     manifest = Path(data_dir) / "manifest.json"
     meta = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else {}
     return {"recipe": r, "seed": seed, "versions": versions, "code": code_state, "train_examples": train_examples, "dev_examples": dev_examples,
@@ -96,8 +97,3 @@ def select_and_record(run_dir: Path, scorer) -> str:
     summary.setdefault("run_record", {}).update(checkpoint_f1=scores, best_checkpoint=best)
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return best
-
-
-def resolve_base_model(cli_value: str, cli_default: str, recipe: dict) -> str:
-    """An explicitly given --base-model (e.g. a local copy on the pod) wins; the recipe's model applies when the flag was left at its default."""
-    return recipe["base_model"] if cli_value == cli_default else cli_value

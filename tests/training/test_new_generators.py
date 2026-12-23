@@ -1,4 +1,4 @@
-"""Value generators and templates of the new entities (train_v3). Run: .venv/bin/python -m pytest tests/test_new_generators.py -q"""
+"""Value generators and templates of the new entities. Run: .venv/bin/python -m pytest tests/test_new_generators.py -q"""
 import random
 import string
 import sys
@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 from new_entities import load_registry  # noqa: E402
 from new_generators import build_defs  # noqa: E402
 
-REG = load_registry(ROOT / "train/dataset/new_entities.yaml")
+REG = load_registry(ROOT / "train/dataset/data/new_entities.yaml")
 WITH_GENERATOR = sorted(e["id"] for e in REG if e.get("generator") and e["tier"] in ("A", "N"))
 
 

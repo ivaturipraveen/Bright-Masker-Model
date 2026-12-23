@@ -1,0 +1,35 @@
+# Engine settings. Nothing here is a model number: max_len / max_width are read from the model's gliner_config.json through the dataset builder
+# (limits_recipe -> build_dataset._model_limits). Change a value => a new dataset version.
+limits_recipe: train/configs/dataset.yaml
+entities_yaml: config.yaml
+registry_yaml: train/dataset/data/new_entities.yaml
+retired_entities: [person_name]            # name scheme: a name is first_name + last_name spans
+reference_date: 2026-12-07                 # same as the builder recipe: dates are relative to it, so output does not depend on the day it runs
+max_attempts: 25                           # per passage; a failed attempt is counted in stats, never silent
+lead_prob: 0.6                             # chance a prose layout starts with a domain filler sentence
+domain_off_affinity: 0.15                  # chance an entity appears in a domain outside its own list
+frame_share: 0.35                          # share of prose units that use one of the entity's full sentence frames (rest: cue + shared form)
+contrast_share: 0.5                        # matched contrast sets per group = rows_per_entity * this
+contrast_frame_share: 0.25                 # contrast members that use a full frame instead of cue + shared form
+group_negative_share: 0.5                  # look-alike (untagged) passages per group = rows_per_entity * this
+global_negative_share: 0.12                # negatives.yaml passages = entities * rows_per_entity * this
+neg_companions: 0
+name_holdout_fraction: 0.10              # first/last names (stable hash) never written into training rows; the unseen-name test uses them
+dev_fraction: 0.20                        # template-level split: whole phrasings (frames / cue+form templates) go to dev; multi-unit passages only exist when all units agree, so ~7-8% of rows end up dev
+companions: {"0": 3, "1": 5, "2": 3, "3": 1}      # other entities in the same document (weights); they are tagged too
+pack:
+  single_share: 0.45                       # rows that hold one passage
+  fill_lo: 0.35                            # a packed row is filled to a random share of max_len in [fill_lo, fill_hi]
+  fill_hi: 1.0
+  joiners: ["\n\n", "\n---\n", "\n\n\n", "\n", "\n=====\n"]
+date_ranges:                               # days relative to reference_date
+  dob: [-33000, -6600]
+  child_dob: [-6000, -30]
+  recent: [-900, -1]
+  past: [-4000, -30]
+  future: [1, 1800]
+  card_exp: [60, 1800]
+  any: [-9000, 900]
+faker_locales: [en_US, en_US, en_US, en_GB, en_CA, en_AU, en_IN, de_DE, fr_FR, es_ES, it_IT, pt_BR, nl_NL, pl_PL, sv_SE]
+iban_locales: {DE: de_DE, GB: en_GB, FR: fr_FR, ES: es_ES, IT: it_IT, NL: nl_NL, PL: pl_PL, SE: sv_SE}
+faker_deny: ["city/it_IT"]                  # Faker output that differs between processes (set iteration order); found by test_faker_output_is_reproducible_across_hash_seeds

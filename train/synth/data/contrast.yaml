@@ -1,0 +1,190 @@
+# Contrast groups: families of entities whose values look alike, so only the words around the value decide the label.
+# For each group the engine writes MATCHED sets: one value, one layout, one domain/style, and one passage per member whose cue (hence label) differs.
+# shapes: value patterns (members: optional subset that may take that shape). neg_cues: look-alike keywords that are NOT PII; the same value shape under
+# them is written untagged (hard negatives). A group with one member only produces hard negatives.
+# The comment of each group names the mix-ups it addresses (right label -> predicted label).
+groups:
+  - id: secrets            # password -> access_token/private_key; crypto_wallet_address -> private_key/access_token; recovery_code -> credit_card_number/access_token
+    members: [password, access_token, recovery_code, crypto_wallet_address]
+    domains: [it_devops, customer_support, banking]
+    shapes:
+      - {p: "<m:16>"}
+      - {p: "<m:24>", members: [password, access_token, recovery_code]}
+      - {p: "<h:32>", members: [access_token, recovery_code, crypto_wallet_address]}
+      - {p: "<A:10>", members: [password, recovery_code]}
+      - {p: "<d:8>", members: [recovery_code, password]}
+      - {p: "<A:5>-<A:5>", members: [recovery_code, password, access_token]}
+      - {p: "<b58:34>", members: [crypto_wallet_address, access_token, password]}
+    neg_cues: [commit hash, file checksum, build hash, cache key, request nonce, ETag, image digest, session nonce]
+  - id: dates              # date_general -> clinical_date/card_expiration_date; date_of_birth <-> clinical_date
+    members: [date_of_birth, clinical_date, date_general, card_expiration_date]
+    domains: [healthcare, banking, hr, government]
+    shapes:
+      - {p: "<date:%m/%d/%Y;recent>"}
+      - {p: "<date:%Y-%m-%d;recent>"}
+      - {p: "<date:%d %b %Y;recent>", members: [date_of_birth, clinical_date, date_general]}
+      - {p: "<date:%m/%y;card_exp>", members: [card_expiration_date, date_general]}
+      - {p: "<date:%B %d, %Y;recent>", members: [date_of_birth, clinical_date, date_general]}
+    neg_cues: []             # policy: all real calendar dates are PII; a date under "log timestamp" is still a date (no date-shaped negatives)
+  - id: dates_time         # date_time_stamp <-> date_general, time_of_day
+    members: [date_time_stamp, date_general, time_of_day]
+    shapes:
+      - {p: "<date:%Y-%m-%d %H:%M;recent>", members: [date_time_stamp]}
+      - {p: "<date:%H:%M;recent>", members: [time_of_day, date_time_stamp]}
+      - {p: "<date:%I:%M %p;recent>", members: [time_of_day, date_time_stamp]}
+      - {p: "<date:%m/%d/%Y;recent>", members: [date_general, date_time_stamp]}
+    neg_cues: []             # same policy: clock times and dates are never hard negatives
+  - id: health_ids         # medical_record_number -> health_plan_beneficiary_number/incarceration_info; employee_id -> health_plan_beneficiary_number
+    members: [medical_record_number, health_plan_beneficiary_number, insurance_policy_number, employee_id, incarceration_info, billing_number, claim_number, customer_id, student_id]
+    domains: [healthcare, insurance, hr]
+    shapes:
+      - {p: "<d:8>"}
+      - {p: "<d:9>"}
+      - {p: "<d:10>"}
+      - {p: "<L:3><d:9>", members: [health_plan_beneficiary_number, insurance_policy_number, claim_number, billing_number]}
+      - {p: "<L:1><d:7>", members: [medical_record_number, employee_id, student_id, incarceration_info, customer_id]}
+      - {p: "<L:2>-<d:6>", members: [medical_record_number, employee_id, student_id, customer_id, billing_number, claim_number]}
+      - {p: "<d:3>-<d:3>-<d:3>", members: [medical_record_number, health_plan_beneficiary_number, insurance_policy_number, claim_number]}
+    neg_cues: [order number, shipment tracking number, product SKU, ticket reference, room booking number, library card barcode]
+  - id: org_ids            # case_number -> application_id; unique_id/employee_id/application_id mix-ups
+    members: [case_number, application_id, unique_id, employee_id, bart_employee_id, customer_id, booking_reference, transaction_id, warrant_data, incident_report]
+    domains: [government, legal, it_devops, customer_support]
+    shapes:
+      - {p: "<L:3>-<d:8>"}
+      - {p: "<d:4>-<d:6>"}
+      - {p: "<d:10>"}
+      - {p: "<A:10>", members: [unique_id, application_id, booking_reference, transaction_id, employee_id]}
+      - {p: "<L:2>-<d:4>-<d:6>", members: [case_number, application_id, warrant_data, incident_report, transaction_id]}
+      - {p: "<d:5>", members: [bart_employee_id, employee_id, customer_id, case_number]}
+    neg_cues: [order number, parcel tracking number, version string, part number, purchase requisition]
+  - id: gov_ids            # national_id <-> state_id_number/birth_certificate_number; passport/DL/visa/tax confusions
+    members: [national_id, state_id_number, birth_certificate_number, drivers_license, passport_number, visa_number, tax_id_number, ssn]
+    domains: [government, travel, banking]
+    shapes:
+      - {p: "<d:9>"}
+      - {p: "<L:1><d:8>"}
+      - {p: "<d:8>"}
+      - {p: "<L:2><d:6>", members: [national_id, state_id_number, drivers_license, passport_number, visa_number]}
+      - {p: "<d:3>-<d:2>-<d:6>", members: [birth_certificate_number, national_id, tax_id_number]}
+      - {p: "<d:11>", members: [national_id, birth_certificate_number, tax_id_number, visa_number]}
+    neg_cues: [order number, library card number, loyalty card number, gift card code, parcel tracking number]
+  - id: names              # last_name/first_name -> person_name/card_holder_name; physician_name
+    members: ["@name", card_holder_name, physician_name]
+    domains: [healthcare, banking, legal, customer_support]
+    shapes:
+      - {p: "<faker:first_name;;single> <faker:last_name;;single>"}
+    neg_cues: [project codename, product line, conference room name, brand name]
+  - id: name_parts
+    members: [first_name, last_name]
+    shapes:
+      - {p: "<faker:last_name;en_US;single>", members: [last_name, first_name]}
+      - {p: "<faker:first_name;en_US;single>", members: [first_name, last_name]}
+    neg_cues: [project codename, product line, conference room name, brand name, street name]
+  - id: orgs               # organization_name -> gang_terrorist_member/occupation_title; law_firm_name -> organization_name
+    members: [organization_name, law_firm_name, hospital_name, bank_name, insurance_company_name, university_name, hotel_name, court_name, employment_history]
+    domains: [legal, banking, healthcare, government]
+    shapes:
+      - {p: "<faker:last_name;en_US;single> & <faker:last_name;en_US;single>", members: [organization_name, law_firm_name, bank_name, hotel_name]}
+      - {p: "<pool:company_stem> <ch:Group|Partners|Holdings>", members: [organization_name, law_firm_name, bank_name, insurance_company_name, hospital_name]}
+      - {p: "<faker:state;en_US> <ch:State Court|Supreme Court>", members: [court_name, organization_name, university_name]}
+      - {p: "<pool:hospital_pre> <ch:Health|Medical Center|General>", members: [hospital_name, organization_name, insurance_company_name, bank_name]}
+    neg_cues: [software product, project name, band name, conference name, street name]
+  - id: org_vs_gang
+    members: [organization_name, gang_terrorist_member]
+    domains: [law_enforcement, government]
+    shapes:
+      - {p: "<ch:Los|The|Black|Red|Iron> <pool:company_stem> <ch:Kings|Crew|Syndicate|Brotherhood|Gang>", members: [organization_name, gang_terrorist_member]}
+      - {p: "<pool:company_stem> <ch:Group|Collective|Network|Front>", members: [organization_name, gang_terrorist_member]}
+    neg_cues: [sports team, band name]
+  - id: biometrics         # biometric_facial_recognition -> incarceration_info/health_plan_beneficiary_number
+    members: [biometric_facial_recognition, biometric_voiceprint, biometric_iris_scan, fingerprint, biometric_identifier]
+    domains: [government, law_enforcement, it_devops]
+    shapes:
+      - {p: "<d:7>"}
+      - {p: "<h:24>"}
+      - {p: "<m:32>", members: [biometric_facial_recognition, biometric_voiceprint, biometric_iris_scan, fingerprint]}
+      - {p: "BIO-<d:8>", members: [biometric_identifier, fingerprint, biometric_iris_scan, biometric_facial_recognition]}
+    neg_cues: [image hash, firmware build, asset tag]
+  - id: biometric_vs_records
+    members: [biometric_facial_recognition, incarceration_info, health_plan_beneficiary_number, medical_record_number]
+    domains: [law_enforcement, healthcare]
+    shapes:
+      - {p: "<L:3>-<d:7>"}
+      - {p: "<d:9>"}
+    neg_cues: [order number, ticket reference]
+  - id: le_records         # incident/warrant/arrest/probation/parole/protection/... all PREFIX-digits
+    members: [warrant_data, incident_report, arrest_record, probation_record, parole_record, supervised_release, protection_orders, wanted_person_report, missing_person_report, sex_offender_report, identity_theft_victims, foreign_fugitives, gang_terrorist_member, chri, fbi_number, driver_history, case_number]
+    domains: [law_enforcement, legal]
+    shapes:
+      - {p: "<L:3>-<d:7>"}
+      - {p: "<d:4>-<d:6>"}
+      - {p: "<d:7>"}
+      - {p: "<L:2><d:7>"}
+      - {p: "<L:4>-<d:7>", members: [identity_theft_victims, foreign_fugitives, missing_person_report, sex_offender_report, gang_terrorist_member, arrest_record]}
+    neg_cues: [order number, parts list code, evidence bag count, radio call sign]
+  - id: stolen_items
+    members: [stolen_vehicle, stolen_guns, stolen_license_plate, stolen_boats, stolen_securities, stolen_articles]
+    domains: [law_enforcement, insurance]
+    shapes:
+      - {p: "<L:3>-<d:7>"}
+      - {p: "<d:7>"}
+      - {p: "<L:4>-<d:6>"}
+    neg_cues: [recovery lot number, auction lot number, inventory tag]
+  - id: devices            # device_identifier -> device_serial_number/unique_id
+    members: [device_identifier, device_serial_number, imei, unique_id, merchant_id, terminal_id]
+    domains: [it_devops, telecom, retail]
+    shapes:
+      - {p: "<A:12>", members: [device_identifier, device_serial_number, unique_id, terminal_id]}
+      - {p: "<h:16>", members: [device_identifier, unique_id, device_serial_number]}
+      - {p: "<d:15>", members: [imei, device_identifier, device_serial_number, unique_id]}
+      - {p: "<d:8>", members: [terminal_id, merchant_id, device_identifier]}
+      - {p: "<faker:uuid4>", members: [unique_id, device_identifier]}
+    neg_cues: [part number, firmware build, product SKU, model number]
+  - id: card_parts         # credit_card_number -> card_type/card_last4; pin/cvv/BIN/last4
+    members: [card_last4, card_pin, card_service_code, card_iin_bin]
+    domains: [banking, retail]
+    shapes:
+      - {p: "<d:4>", members: [card_last4, card_pin]}
+      - {p: "<d:3>", members: [card_service_code]}
+      - {p: "<d:6>", members: [card_iin_bin, card_pin]}
+    neg_cues: [house number, order quantity, year of purchase code]
+  - id: card_numbers
+    members: [credit_card_number, bank_account_number, transaction_id]
+    domains: [banking, retail]
+    shapes:
+      - {p: "<fn:luhn;16;4>", members: [credit_card_number, bank_account_number]}
+      - {p: "<fn:luhn;16;4;space>", members: [credit_card_number, bank_account_number]}
+      - {p: "<d:12>", members: [bank_account_number, transaction_id]}
+    neg_cues: [loyalty card number, gift card code, order number, library card number]
+  - id: phones
+    members: [phone_number, fax_number]
+    shapes:
+      - {p: "(<d:3>) <d:3>-<d:4>"}
+      - {p: "<d:3>-<d:3>-<d:4>"}
+      - {p: "+1 <d:3> <d:3> <d:4>"}
+    neg_cues: [order number, part number, extension list code]
+  - id: demographics       # race / ethnic origin / language / citizenship share vocabulary
+    members: [race, racial_ethnic_origin, language_spoken]
+    shapes:
+      - {p: "<ch:Korean|Chinese|Filipino|Vietnamese|Arabic|Persian|Portuguese|Hindi|Somali|Turkish|Polish|Irish>"}
+    neg_cues: [menu cuisine, restaurant style]
+  - id: beliefs
+    members: [religion, political_view]
+    shapes:
+      - {p: "<ch:humanism|socialism|pacifism|liberalism|conservatism|secularism|atheism|nationalism>"}
+    neg_cues: [course title, book genre]
+  - id: ip_vs_version     # ip_address was never predicted in 64 test rows; version strings look the same
+    members: [ip_address]
+    shapes:
+      - {p: "<num:1-223>.<num:0-255>.<num:0-255>.<num:1-254>"}
+    neg_cues: [software version, firmware version, library version, build number]
+  - id: addresses
+    members: [street_address]
+    shapes:
+      - {p: "<num:1-9999> <faker:street_name;en_US>"}
+    neg_cues: [product name, shelf location, section code]
+  - id: meds               # medication_dosage -> medication_name: only hard negatives here (see the paired frames in health.yaml)
+    members: [medication_dosage]
+    shapes:
+      - {p: "<num:5-900> mg"}
+    neg_cues: [package weight, file size, battery capacity, shipping weight]

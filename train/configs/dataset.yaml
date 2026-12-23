@@ -1,0 +1,395 @@
+# Dataset recipe for fine-tuning the masker's model. Build: python train/dataset/build_dataset.py --config train/configs/dataset.yaml
+# Datasets are never edited in place: change a value here, give it a new `version` and a new `out_dir`.
+version: pii-141-1.0
+seed: 20261217
+reference_date: 2026-12-17
+base_model: nvidia/gliner-PII
+paths:
+  entities_yaml: config.yaml
+  generator_module: train/dataset/entity_templates.py
+  nemotron_train: train/data/raw/nemotron_train.jsonl
+  test_sets:
+    validation_v1: tests/fixtures/validation_v1.jsonl
+    validation_100: tests/fixtures/validation_dataset.csv
+    validation: data/validation/validation.jsonl
+    validation_sealed: ${SEALED_TEST_DIR}/data/validation_sealed_v1.jsonl     # outside the repo (sealed, scored once); SEALED_TEST_DIR must be set to build
+  model_config: models/pii_gliner_nvidia/gliner_config.json
+  negatives_yaml: train/dataset/data/negatives.yaml
+  out_dir: train/data/builds/pii-141-1.0
+  new_entities: train/dataset/data/new_entities.yaml
+  overlap_spec: train/dataset/data/new_overlap.yaml
+  replay_labels: train/dataset/data/nvidia_labels.yaml
+  privy_dir: train/data/raw/privy
+quotas:
+  single_per_entity: 150
+  min_single_fraction: 0.8
+  multi_entity_docs: 7000
+  multi_entity_min: 2
+  multi_entity_max: 5
+  long_documents: 3500
+  long_doc_parts:
+  - 3
+  - 6
+  disambiguation_per_template: 30
+  value_frame_per_entity: 25
+  nemotron_rows: 8000
+  nemotron_min_chars: 120
+  nemotron_max_chars: 1200
+  nemotron_locale: us
+  single_per_entity_overrides:
+    sexual_orientation: 50
+    medical_condition: 150
+    medical_procedure: 150
+    marital_status: 70
+negatives:
+  keyword_without_value_per_entity: 20
+  composed_sentences: 5800
+  compose_max: 3
+  mixed_pii_with_keyword: 4000
+  include_fixed_hard_negatives: true
+  min_fraction: 0.15
+  max_fraction: 0.3
+  keyword_without_value_overrides:
+    arrest_record: 35
+    bank_account_number: 30
+    bank_name: 50
+    bart_employee_id: 50
+    biometric_iris_scan: 35
+    card_holder_name: 35
+    card_iin_bin: 40
+    card_pin: 40
+    card_service_code: 30
+    chri: 30
+    city_name: 40
+    clinical_date: 45
+    confidential: 40
+    cookie_session_token: 30
+    court_name: 40
+    database_connection_string: 30
+    date_of_birth: 30
+    dea_number: 45
+    device_identifier: 35
+    driver_history: 45
+    drivers_license: 50
+    email_address: 50
+    employee_id: 45
+    employment_history: 50
+    fax_number: 45
+    first_name: 50
+    foreign_fugitives: 30
+    gang_terrorist_member: 30
+    health_plan_beneficiary_number: 30
+    hospital_name: 35
+    hotel_name: 30
+    insurance_company_name: 50
+    ip_address: 45
+    last_name: 50
+    law_firm_name: 50
+    license_plate: 40
+    marital_status: 35
+    medical_condition: 35
+    medical_license_number: 40
+    medical_record_number: 50
+    merchant_id: 50
+    missing_person_report: 30
+    national_id_cnpj: 50
+    national_id_cpf: 50
+    npi_number: 50
+    organization_name: 30
+    password: 50
+    performance_evaluation: 50
+    person_name: 50
+    phone_number: 35
+    physician_name: 50
+    precise_geolocation: 35
+    racial_ethnic_origin: 40
+    religion: 40
+    sex_offender_report: 35
+    sexual_orientation: 50
+    social_media_handle: 30
+    ssn: 40
+    state_id_number: 35
+    stolen_license_plate: 45
+    street_address: 35
+    student_id: 50
+    student_records_ferpa: 50
+    supervised_release: 40
+    swift_bic_code: 35
+    tax_id_number: 50
+    terminal_id: 30
+    trade_union_membership: 50
+    unique_id: 50
+    university_name: 45
+    url_with_pii: 50
+    us_state: 50
+    username: 45
+    vehicle_registration: 40
+    visa_number: 35
+    wanted_person_report: 45
+    warrant_data: 30
+    zipcode: 40
+dev:
+  template_holdout_fraction: 0.15
+  nemotron_holdout_fraction: 0.05
+  min_dev_rows: 2000
+  single_per_entity_dev: 25
+guard:
+  holdout_name_entities: [person_name, first_name, last_name, physician_name, card_holder_name]   # rows naming a held-out name (engine.yaml name_holdout_fraction) are dropped, any source
+  ngram: 6
+  max_shared_ngrams: 2
+  min_value_chars: 8
+  max_dropped_fraction: 0.04
+  external_sources:
+  - nemotron
+  - replay
+  value_max_test_rows: 3
+  value_rule_exempt_sources:
+  - nemotron
+  - replay
+  ngram_exempt_sources:
+  - nemotron
+  label_floor_from:
+    train: train/data/builds/baseline/train.jsonl
+    fraction: 0.9
+    exempt:                       # labels whose count differs on purpose (half of the names are tagged as first and last name)
+    - person_name
+value_frames:
+- '{value} is the {name} on file.'
+- The {name} is {value}.
+- '{name}: {value}'
+- '{name} - {value}, as confirmed by the customer.'
+- Please confirm that {value} is the correct {name}.
+- We have {value} recorded as the {name}; contact us if that is wrong.
+- Updated {name} to {value} (previously blank).
+- On the form, {name} reads {value}.
+- 'Ref: {value} ({name})'
+- 'Customer wrote: "my {name} is {value}" and asked for a callback.'
+- 'Entry #4: {name} = {value}; entry #5 pending.'
+- Verified {name} {value}, thanks.
+absent_values:
+- not provided
+- N/A
+- withheld
+- pending
+- unknown
+- to be collected later
+- on request only
+- left blank
+- see attachment
+- none
+nemotron_label_map:
+  first_name: first_name
+  last_name: last_name
+  street_address: street_address
+  city: city_name
+  state: us_state
+  postcode: zipcode
+  date_of_birth: date_of_birth
+  phone_number: phone_number
+  fax_number: fax_number
+  email: email_address
+  ssn: ssn
+  medical_record_number: medical_record_number
+  health_plan_beneficiary_number: health_plan_beneficiary_number
+  license_plate: license_plate
+  device_identifier: device_identifier
+  ipv4: ip_address
+  ipv6: ip_address
+  mac_address: device_identifier
+  company_name: organization_name
+  credit_debit_card: credit_card_number
+  cvv: card_service_code
+  pin: card_pin
+  account_number: bank_account_number
+  bank_routing_number: bank_routing_number
+  swift_bic: swift_bic_code
+  password: password
+  user_name: username
+  http_cookie: cookie_session_token
+  api_key: cookie_session_token
+  employee_id: employee_id
+  tax_id: tax_id_number
+  coordinate: precise_geolocation
+  race_ethnicity: race
+  religious_belief: religion
+nemotron_untagged_ok:
+- time
+- country
+- occupation
+- education_level
+- employment_status
+- language
+nemotron_merge_adjacent_names: false
+doc_joiners:
+- '. '
+- ' | '
+- '
+
+  '
+- '; '
+- ' '
+- ', '
+- ' -- '
+doc_prefixes:
+- ''
+- ''
+- 'Note: '
+- 'Call summary - '
+- 'Please review the following. '
+- 'Intake form
+
+  '
+- 'Email from customer:
+
+  '
+- 'FYI: '
+neg_joiners:
+- ' '
+- ' '
+- '
+
+  '
+width_limited_entities:
+- url_with_pii
+new_entities:
+  include_tiers:
+  - A
+  - B
+  - N
+  min_train_rows: 150
+  overlap:
+    per_template_train: 30
+    per_template_dev: 8
+  replay:
+    rows: 12000
+    per_label_quota: 150
+    min_rows_per_label: 100
+    width_limited_labels:
+    - url
+    - ipv6
+    - http_cookie
+  nemotron_per_label_quota: 150
+  nemotron_intl_labels:
+  - national_id
+  nemotron_name_parts_share: 0.5
+  dev_context_holdout_fraction: 0.25
+  name_rows:
+    train: 2500
+    dev: 400
+    parts_share: 1.0
+training_negatives:
+  max_per_row: 6
+  conflict_groups:
+  - - person full name
+    - first name
+    - last name
+    - first_name
+    - last_name
+  source_hints:
+    weak_neg:
+    - occupation_title
+    - employment_status
+    - unique_id
+    dt_neg:
+    - date_general
+    - time_of_day
+    - date_time_stamp
+value_prefix_strip:
+  pattern: ^[A-Za-z][A-Za-z0-9 _-]{1,25}:\s+
+  keep_if: (?i)^(lat|geo|coord)
+context_rows:
+  span_filters:
+  - labels:
+    - nv:time
+    - time_of_day
+    file: train/dataset/data/duration_patterns.yaml
+  - labels:
+    - nv:date
+    - date_general
+    file: train/dataset/data/date_label_patterns.yaml
+  date_time:
+    file: train/dataset/data/date_time_frames.yaml
+    positives:
+      date_general: 2400
+      time_of_day: 1800
+      date_time_stamp: 1300
+    negatives: 2000
+  weak_entities:
+    file: train/dataset/data/weak_entity_contexts.yaml
+    negatives: 1200
+    positives:
+      database_connection_string: 400
+  tagged_contexts:   # product-name negatives, coordinated names, directories, hard name formats
+    file: train/dataset/data/tagged_contexts.yaml
+    groups:
+      product_negatives: 2200
+      coordinated_names: 2200
+      directory: 2200
+      hard_formats: 2000
+  name_contexts:
+    file: train/dataset/data/name_contexts.yaml
+    train: 2400
+    dev: 150
+name_scheme:
+  retire:
+  - person_name
+  keep_whole_fraction: 0.5         # this share of rows keeps the full name as one person_name span (the service asks person OR first/last)
+  prefix_tokens:
+  - S/o
+  - W/o
+  - D/o
+  - C/o
+  - Mr.
+  - Mrs.
+  - Ms.
+  - Mx.
+  - Dr.
+  - Prof.
+  - Doctor
+  suffix_tokens:
+  - Esq.
+  - Esq
+  - PhD
+  - Ph.D.
+  - MD
+  - M.D.
+  - DDS
+  - RN
+  attach_suffix_tokens:
+  - Jr.
+  - Sr.
+  - II
+  - III
+  - IV
+  drop_ambiguous_three_token_names: true
+  single_token_label: first_name
+text_cleaning: true
+near_duplicate_cap: 20
+privy:
+  files:
+  - dev-large.json
+  - test-large.json
+  min_chars: 40
+  max_chars: 1000
+  per_label_cap: 450
+  untagged_ok:
+  - O
+  label_map:
+    US_PASSPORT: passport_number
+    PASSWORD: password
+    US_DRIVER_LICENSE: drivers_license
+    IBAN_CODE: iban
+    MAC_ADDRESS: device_identifier
+    IMEI: imei
+    US_BANK_NUMBER: bank_account_number
+    IP_ADDRESS: ip_address
+    US_SSN: ssn
+    CREDIT_CARD: credit_card_number
+    PHONE_NUMBER: phone_number
+    US_LICENSE_PLATE: license_plate
+    EMAIL_ADDRESS: email_address
+    PERSON: person_name
+finetune_recipe: train/configs/finetune.yaml
+synth:
+  seed: 7
+  rows_per_entity: 120

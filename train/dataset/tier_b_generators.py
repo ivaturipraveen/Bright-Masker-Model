@@ -1,4 +1,4 @@
-"""Generators and templates of the 17 Tier B entities (train_v3). Values are format-valid on purpose: Luhn for IMEI, check digits for
+"""Generators and templates of the 17 Tier B entities. Values are format-valid on purpose: Luhn for IMEI, check digits for
 CPF and CNPJ, Base58Check for Bitcoin addresses and WIF keys, base64url JSON for JWTs. Word lists come from new_vocab.yaml; randomness
 only from the Faker and random.Random passed in, so a build is deterministic. Every value fits the model's span width (tested)."""
 from __future__ import annotations

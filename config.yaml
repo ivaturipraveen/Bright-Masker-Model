@@ -1,0 +1,1339 @@
+# Bright Masker: the one configuration file of the service. A wrong entry stops the start with a message.
+
+# Which model runs. This line (or the environment variable MODEL) is the only switch.
+model: nvidia
+
+models:
+  nvidia:                               # nvidia/gliner-PII, fine-tuned on all 141 entities
+    display_name: NVIDIA GLiNER PII (fine-tuned)
+    path: models/pii_gliner_nvidia
+    threshold: 0.3                      # lowest model score that counts; chosen on calibration data, not on test data
+  urchade:                              # urchade/gliner_large-v2.1, fine-tuned on the entities without `models: [nvidia]`
+    display_name: urchade GLiNER (fine-tuned)
+    path: models/pii_gliner_urchade
+    threshold: 0.35
+
+# Every value here can be overridden by an environment variable of the same name in capitals (DEVICE, MAX_INFLIGHT, ...).
+service:
+  device: ""                            # cuda | cpu; empty = cuda when available, else cpu. Use cpu on a Mac
+  chunk_chars: 1200                     # long texts are read by the model in overlapping pieces of this size
+  chunk_overlap_chars: 100
+  max_labels_per_call: 25               # CPU only; more labels in one call lower the accuracy
+  model_concurrency: 4                  # model calls at once, over all requests
+  leftover_context_chars: 60            # text shown to the model around a leftover piece
+  context_chars_before: 50              # where a `requires_context` word is searched, before and after the value
+  context_chars_after: 20
+  repeat_min_chars: 3                   # shortest found value whose other mentions are masked too
+  max_text_chars: 500000                # longer texts get 422
+  max_inflight: 8                       # requests at once; more get 429. 0 = no limit
+  deadline_sec: 60                      # a request that takes longer gets 503. 0 = no limit
+  retry_after_sec: 2                    # Retry-After header of a 429 or a late 503
+  log_level: INFO
+
+# A value whose label failed its check, and that gets no other label, is masked as this entity (never left visible).
+fallback_entity: unique_id
+
+# On CPU the model is asked these groups in parallel; on a GPU all labels go in one call.
+# Entities in no group are asked in extra groups of `max_labels_per_call`. The order can change scores: measure before editing.
+label_groups:
+  - [person_name, physician_name, date_of_birth, physical_characteristics, signature, username, race, racial_ethnic_origin, religion, biometric_facial_recognition, biometric_iris_scan, biometric_voiceprint, biometric_dna, fingerprint, phone_number, fax_number, email_address, url_with_pii, ip_address, device_identifier, cookie_session_token]
+  - [street_address, city_name, us_state, zipcode, precise_geolocation]
+  - [ssn, passport_number, drivers_license, state_id_number, tax_id_number, medical_license_number, dea_number, npi_number, license_plate, vehicle_vin, vehicle_registration, application_id, medical_record_number, health_plan_beneficiary_number, insurance_policy_number, medication_name, clinical_date, insurance_company_name, hospital_name, employee_id, organization_name, employment_history, performance_evaluation, bart_employee_id]
+  - [bank_account_number, bank_routing_number, credit_card_number, card_expiration_date, card_last4, card_type, card_track_data, card_pin, card_cryptogram, card_iin_bin, card_holder_name, card_service_code, iban, swift_bic_code, financial_amount, transaction_id, merchant_id, terminal_id, billing_number]
+  - [case_number, claim_number, court_name, law_firm_name, incident_report, driver_history, arrest_record, chri, fbi_number, incarceration_info, parole_record, probation_record, supervised_release, warrant_data, wanted_person_report, foreign_fugitives, gang_terrorist_member, sex_offender_report, missing_person_report, protection_orders, identity_theft_victims]
+  - [student_id, university_name, student_records_ferpa, flight_number, booking_reference, hotel_name, bank_name, stolen_articles, stolen_boats, stolen_guns, stolen_license_plate, stolen_securities, stolen_vehicle, password, confidential]
+
+# Shown in the entity list. An entity belongs to the first of these that is in its `policy`.
+categories:
+- id: hipaa
+  label: HIPAA Safe Harbor
+  description: 18 PHI identifiers (45 CFR §164.514)
+- id: pci_dss
+  label: PCI-DSS v4.0
+  description: Cardholder data & sensitive authentication data
+- id: law_enforcement
+  label: Law Enforcement / CJIS
+  description: Criminal justice & law enforcement records
+- id: transportation
+  label: Transportation
+  description: Vehicle, driver, and transit identifiers
+- id: general
+  label: General PII
+  description: Credentials, attributes, education & employment records
+
+# The entities.
+#   gliner_label      what the model is asked for
+#   token             shown in the masked text as {TOKEN:n}
+#   models            only these models were trained on the entity (missing = all)
+#   requires_context  the label needs one of these words nearby, else the value gets `fallback_entity` instead
+#   on_request_only   looked for only when a request names it (first and last name compete with person_name for the same words)
+#   strip_leading_words   titles that are not part of the value; counter_group: entities that share their numbering
+#   single_line       a value never crosses a line break
+#   patterns          the entity is proven by these regexes, which run next to the model (group 1, if any, is the value)
+#   check             checksum or format check (masker/validators.py); a value that fails it cannot have this label
+#   priority          decides between two proven values of the same length; lower wins
+entities:
+- id: person_name
+  display_name: Person / Full Name / Alias
+  gliner_label: person full name
+  token: PERSON
+  policy:
+  - hipaa
+  description: 'Human personal names only: first name, last name, full name, nickname, or alias of a real person. Do NOT flag dates, section headers, department names, medical terms, lab test names, organization names, city names, or state names.'
+  single_line: true
+  strip_leading_words:
+  - Dr
+  - Doctor
+- id: physician_name
+  display_name: Physician / Doctor Name
+  gliner_label: physician or doctor name
+  token: DOCTOR
+  policy:
+  - hipaa
+  description: 'Name of a doctor or physician identified by the ''Dr.'' or ''Doctor'' title. Example: ''Dr. Robert Hayes'', ''Dr. Miguel Santos''. Always use DOCTOR tag instead of PERSON for medical professionals with explicit title.'
+  strip_leading_words:
+  - Dr
+  - Doctor
+- id: street_address
+  display_name: Street Address Line / House Number and Street
+  gliner_label: street address with house number
+  token: ADDRESS
+  policy:
+  - hipaa
+  description: 'Street address line only: house/building number + street name. Do NOT include city, state, or zip — those are separate entities. Example: ''742 Evergreen Terrace'', ''85 River Road'', ''1600 Pennsylvania Ave NW Apt 3B'', ''Apt 12B, 900 Elm Street'', ''Flat 7C, 33 Hill Street'', ''House No 18, Maple Colony'', ''12 Rue de Rivoli, Paris''.'
+- id: city_name
+  display_name: City Name / Town / Municipality
+  gliner_label: city or town in a personal address
+  token: LOCATION
+  policy:
+  - hipaa
+  description: 'Name of a city, town, or municipality when it is part of a personal address or location disclosure. Example: ''Chicago'', ''San Francisco'', ''Newark''. Do NOT flag city names mentioned as generic geographic context.'
+- id: us_state
+  display_name: US State / Territory (full name or abbreviation)
+  gliner_label: US state abbreviation or full name in address
+  token: STATE
+  policy:
+  - hipaa
+  description: US state, territory, or District of Columbia — full name (e.g. 'California', 'New York') or two-letter abbreviation (e.g. 'CA', 'NY'). Detected when adjacent to a city/zip, or when explicitly labelled with a state-keyword (US State, Residence State, Billing State, Mailing State, Patient State, etc.).
+- id: zipcode
+  display_name: ZIP Code / Postal Code
+  gliner_label: ZIP code or postal code
+  token: ZIPCODE
+  policy:
+  - hipaa
+  description: 'US ZIP code (5-digit or ZIP+4), or international postal code (UK, Canada, India, France, Germany, Australia) when part of a personal address. Example: ''60614'', ''94303'', ''07102-1234'', ''SW1A 1AA'', ''M5V 3L9''.'
+- id: precise_geolocation
+  display_name: Precise Geolocation
+  gliner_label: GPS coordinates or precise geolocation
+  token: GPS
+  policy:
+  - hipaa
+  description: 'GPS coordinates or precise physical location data. Example: 37.7749, -122.4194'
+- id: date_of_birth
+  display_name: Date of Birth
+  gliner_label: date of birth
+  token: DATE
+  policy:
+  - hipaa
+  description: Flag only the actual date value (e.g. 07/15/2005, 15/07/2005, 2005-07-15, March 14 1988) when near keywords DOB, Date of Birth, born on. NOT the label word 'DOB' itself. NOT visit dates or report dates.
+  single_line: true
+  counter_group: date
+- id: clinical_date
+  display_name: Clinical / Procedure / Event Date
+  gliner_label: clinical procedure or visit date
+  token: DATE
+  policy:
+  - hipaa
+  description: 'Any significant event date tied to a person: clinical visit, procedure, admission, discharge, transaction, submission, enrollment, employment start, filing, booking. Flag the date VALUE only, NOT keyword labels.'
+  counter_group: date
+- id: phone_number
+  display_name: Phone Number
+  gliner_label: phone number
+  token: PHONE_NUMBER
+  policy:
+  - hipaa
+  description: Flag only the actual digit sequence of a phone number (e.g. +1-415-555-0192, (419) 555-8923). NOT the label word 'Phone' or 'Tel' itself.
+  single_line: true
+- id: fax_number
+  display_name: Fax Number
+  gliner_label: fax number
+  token: FAX_NUMBER
+  policy:
+  - hipaa
+  description: 'Fax number digit sequence near keyword: Fax, FAX, Fax Number. NOT the label ''Fax'' itself.'
+  single_line: true
+- id: email_address
+  display_name: Email Address
+  gliner_label: email address
+  token: EMAIL
+  policy:
+  - hipaa
+  single_line: true
+  priority: 1
+  check: email
+  patterns:
+  - '([a-zA-Z0-9._%+\-]{1,256}@[a-zA-Z0-9.\-]{1,256}\.[a-zA-Z]{2,256})'
+- id: ssn
+  display_name: Social Security Number
+  gliner_label: social security number
+  token: SSN
+  policy:
+  - hipaa
+  description: Flag only the numeric value in format NNN-NN-NNNN or 9 digits (e.g. 078-05-1120). NOT the label word 'SSN' itself.
+  single_line: true
+- id: medical_record_number
+  display_name: Medical Record Number (MRN)
+  gliner_label: medical record number MRN patient chart number
+  token: MRN
+  policy:
+  - hipaa
+  description: 'Flag ONLY the numeric or alphanumeric VALUE that follows keywords: MRN, Medical Record Number, Patient ID. Do NOT tag performance evaluations, employee records, or any non-medical identifiers. Example: ''MRN:4829746'' — flag ''4829746'' only.'
+  single_line: true
+- id: health_plan_beneficiary_number
+  display_name: Health Plan Beneficiary / Member Number
+  gliner_label: health plan member ID or beneficiary number
+  token: INSURANCE_ID
+  policy:
+  - hipaa
+  description: 'Health plan beneficiary number, member ID, or group number. Detect near keywords: Beneficiary Number, Member ID, Member Number, Group Number, Subscriber ID, insurance identification.'
+- id: insurance_policy_number
+  display_name: Insurance Policy Number
+  gliner_label: insurance policy number
+  token: INSURANCE_POLICY
+  policy:
+  - hipaa
+  description: 'Insurance policy number. Detect based on keyword: Policy Number, Insurance Policy, Policy #. POL- prefix always indicates an insurance policy number.'
+- id: billing_number
+  display_name: Billing Number
+  gliner_label: billing number
+  token: BILLING_NO
+  policy:
+  - hipaa
+  description: 'Patient or account billing number. Flag the VALUE that follows keywords: Billing Number, Billing No, Bill No, BILLING NO, billing account. Example: in ''BILLING NO:8646139'' flag ''8646139'', in ''billing account BL-9910274'' flag ''BL-9910274''.'
+- id: medical_license_number
+  display_name: Medical License / Certificate Number
+  gliner_label: medical license number
+  token: MED_LICENSE
+  policy:
+  - hipaa
+  description: 'State medical license number or professional certificate number for healthcare providers. HIPAA Safe Harbor #11. Detect near keywords: Medical License, License No, State License, Certificate Number.'
+- id: dea_number
+  display_name: DEA Registration Number
+  gliner_label: DEA registration number
+  token: DEA_NUMBER
+  policy:
+  - hipaa
+  description: 'DEA controlled substance registration number. Format: 2 letters + 7 digits. Flag the VALUE, NOT the label ''DEA''.'
+  single_line: true
+  priority: 1
+  check: dea
+  patterns:
+  - '\bDEA\s{1,256}(?:(?:Registration|Identifier|Authorization|Compliance|Prescribing)\s{1,256})?(?:Number|No|#)?\s{0,256}[:#]?\s{0,256}([A-Za-z]{2}\d{7})\b'
+  - '(?:PRESCRIBER\s{1,256}DEA\s{1,256}ID|Medical\s{1,256}Practice\s{1,256}DEA\s{1,256}ID|Pharmacy\s{1,256}DEA\s{1,256}Verification\s{1,256}Number|DEA\s{1,256}Controlled\s{1,256}Drug\s{1,256}Authorization)\s{0,256}[:#]?\s{0,256}([A-Za-z]{2}\d{7})\b'
+  - '(?:The\s{1,256})?DEA\s{1,256}(?:number\s{1,256}is\s{1,256})?([A-Za-z]{2}\d{7})\b'
+  - '([A-Za-z]{2}\d{7})\s{1,256}for\s{1,256}dea\s{1,256}number'
+  - '(?<![A-Za-z0-9])((?:[ABCDEFGHJKLMNPRSTUX][A-Z])\d{7})(?![A-Za-z0-9])'
+  - regex: '(?:Prescriber|Pharmacy|Medical\s{1,256}Practice|Controlled\s{1,256}Drug)\s{1,256}\S{0,4096}\s{0,256}[:#]?\s{0,256}([A-Z]{2}\d{7})\b'
+- id: npi_number
+  display_name: National Provider Identifier (NPI)
+  gliner_label: NPI provider number
+  token: NPI
+  policy:
+  - hipaa
+  description: Healthcare provider NPI — exactly 10 digits following keyword NPI. HIPAA-covered provider identifier. Flag the 10-digit VALUE, NOT the label 'NPI' itself.
+  single_line: true
+- id: passport_number
+  display_name: Passport Number
+  gliner_label: passport number
+  token: PASSPORT
+  policy:
+  - hipaa
+  description: 'Passport or travel document number. Example: X1234567 (letter + 7 digits), P9876543. Detect after keywords: Passport Number, Passport No, Passport:, Passport #.'
+- id: drivers_license
+  display_name: Driver's License Number
+  gliner_label: driver's license number
+  token: DRIVERS_LICENSE
+  policy:
+  - hipaa
+  description: 'Driver license number. Format varies by state. Example: D123-456-7890, DL-000003. Capture the full token including any DL- prefix.'
+- id: vehicle_vin
+  display_name: Vehicle Identification Number (VIN)
+  gliner_label: vehicle identification number VIN
+  token: VIN
+  policy:
+  - hipaa
+  - transportation
+  description: '17-character vehicle identification number. Example: 1HGCM82633A004352. ISO 3779: excludes I, O, Q to avoid digit confusion.'
+  priority: 2
+  check: vin
+  patterns:
+  - '(?:Vehicle\s{1,256})?VIN\s{0,256}[:#]?\s{0,256}([A-HJ-NPR-Z0-9]{17})\b'
+  - '(?:Vehicle\s{1,256}Identification\s{1,256}Number)\s{0,256}[:#]?\s{0,256}([A-HJ-NPR-Z0-9]{8,17})\b'
+  - '\b([A-HJ-NPR-Z0-9]{17})\b'
+  - '(?:Insurance\s{1,256}Vehicle\s{1,256}VIN|Registered\s{1,256}Vehicle\s{1,256}VIN|Electric\s{1,256}Vehicle\s{1,256}VIN|Commercial\s{1,256}Vehicle\s{1,256}VIN|Truck\s{1,256}VIN|Car\s{1,256}VIN|Motorcycle\s{1,256}VIN)\s{0,256}[:#]?\s{0,256}([A-HJ-NPR-Z0-9]{17})\b'
+  - '(?:REGISTERED\s{1,256}VIN#?|VEHICLE\s{1,256}VIN[-\s]?ID|CAR\s{1,256}VIN#?|TRUCK\s{1,256}VIN[-\s]?ID|INSURANCE\s{1,256}VIN#?)\s{0,256}[:#]?\s{0,256}([A-HJ-NPR-Z0-9]{17})\b'
+- id: license_plate
+  display_name: License Plate Number
+  gliner_label: vehicle license plate number
+  token: LICENSE_PLATE
+  policy:
+  - hipaa
+  - transportation
+  description: Vehicle license plate number ONLY. Detect ONLY when keyword 'license plate', 'plate number', 'vehicle plate', or 'tag number' is explicitly present. Do NOT tag driver license numbers, dates, case numbers, or any identifier without the explicit license plate keyword.
+- id: device_identifier
+  display_name: Device Identifier / MAC Address / IMEI
+  gliner_label: MAC address IMEI device identifier serial number
+  token: DEVICE_ID
+  policy:
+  - hipaa
+  description: 'Hardware device identifiers: MAC address (AA:BB:CC:DD:EE:FF), IMEI number (15 digits, e.g. 490154203237518), device serial number. Detect standalone 15-digit numbers after ''Device identifier:'' keyword.'
+- id: url_with_pii
+  display_name: URL with PII
+  gliner_label: URL with personal information
+  token: URL
+  policy:
+  - hipaa
+  description: Flag actual URL values (http/https) that carry personal information — either via PII query parameters (ssn, email, phone, dob, mrn, lat/lng, etc.) or sensitive domain (health/hospital/medical/clinic/patient/portal/ehr). NOT the label word 'URL' itself.
+  priority: 3
+  patterns:
+  - '(https?://\S{1,16384})'
+  - '(?:https?://)?(?:www\.)?([a-z0-9][-a-z0-9.]{0,256}healthrecords\.com)\b'
+  - '(?<![a-z0-9])(?:https?://)?(?:www\.)?([a-z0-9][-a-z0-9.]{0,256}(?:health|hospital|medical|clinic|patient)[a-z0-9.-]{0,256}\.(?:com|org|net))\b'
+  - '(?:URL\s{1,256}with\s{1,256}PII|Personal\s{1,256}Data\s{1,256}URL|PII\s{1,256}URL|Sensitive\s{1,256}URL|Tracking\s{1,256}URL\s{1,256}with\s{1,256}PII|Medical\s{1,256}Record\s{1,256}URL|Account\s{1,256}Recovery\s{1,256}URL|Geo\s{1,256}Location\s{1,256}URL|Prescription\s{1,256}URL|Document\s{1,256}Sharing\s{1,256}URL|Healthcare\s{1,256}Portal\s{1,256}URL|Secure\s{1,256}Login\s{1,256}URL|Taxpayer\s{1,256}URL|Support\s{1,256}Ticket\s{1,256}URL|URL)\s{0,256}[:#]?\s{0,256}(https?://\S{1,16384})'
+  - '(?:URL#?|PII[-\s]?URL#?|SENSITIVE\s{1,256}LINK[-\s]?ID|HEALTH\s{1,256}RECORD\s{1,256}URL#?|LOGIN\s{1,256}URL[-\s]?ID|SUPPORT\s{1,256}TICKET\s{1,256}URL|MEDICAL\s{1,256}URL#?|GEO\s{1,256}URL[-\s]?ID)\s{0,256}[:#]?\s{0,256}(https?://\S{1,16384})'
+  - '(https?://[^\s?#]{1,16384}\?[^\s]{0,16384}\b(?:ssn|email|phone|dob|mrn|tin|tax_id|patient|customer|user|username|name|firstname|lastname|address|lat|lng|longitude|latitude|card|token|password|api_key)=[^\s]{1,16384})'
+- id: ip_address
+  display_name: IP Address
+  gliner_label: IP address
+  token: IP_ADDRESS
+  policy:
+  - hipaa
+  description: Flag only the actual IP value in format NNN.NNN.NNN.NNN or IPv6 (e.g. 192.168.1.105). NOT the label word 'IP' or 'IP Address' itself.
+  single_line: true
+  priority: 1
+  check: ip
+  patterns:
+  - '(?:Device\s{1,256}IP\s{1,256}Address|IP\s{1,256}Address)\s{0,256}[:#]?\s{0,256}((?:\d{1,3}\.){3}\d{1,3})'
+  - '(?:Device\s{1,256}IP\s{1,256}Address|IP\s{1,256}Address)\s{0,256}[:#]?\s{0,256}((?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4})'
+  - '(?:Device\s{1,256}IP\s{1,256}Address|IP\s{1,256}Address)\s{0,256}[:#]?\s{0,256}(fe80::[0-9a-fA-F:]{1,256})'
+  - '(?:Device\s{1,256}IP\s{1,256}Address|IP\s{1,256}Address)\s{0,256}[:#]?\s{0,256}(::1)\b'
+  - '\b((?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?))\b'
+  - '(?<![\w:])((?:[A-Fa-f0-9]{1,4}:){7}[A-Fa-f0-9]{1,4})(?![\w:])'
+  - '(?<![\w:])((?:[A-Fa-f0-9]{1,4}:){1,7}:|(?:[A-Fa-f0-9]{1,4}:){1,6}:[A-Fa-f0-9]{1,4}|(?:[A-Fa-f0-9]{1,4}:){1,5}(?::[A-Fa-f0-9]{1,4}){1,2}|(?:[A-Fa-f0-9]{1,4}:){1,4}(?::[A-Fa-f0-9]{1,4}){1,3}|(?:[A-Fa-f0-9]{1,4}:){1,3}(?::[A-Fa-f0-9]{1,4}){1,4}|(?:[A-Fa-f0-9]{1,4}:){1,2}(?::[A-Fa-f0-9]{1,4}){1,5}|[A-Fa-f0-9]{1,4}:(?::[A-Fa-f0-9]{1,4}){1,6})(?![\w:])'
+  - '(?<![\w:])(::(?:[A-Fa-f0-9]{1,4}(?::[A-Fa-f0-9]{1,4}){0,64})?)(?![\w:])'
+  - '(?<![\w:])(fe80:(?::[A-Fa-f0-9]{1,4}){0,4}%[A-Za-z0-9]{1,256})(?![\w:])'
+- id: biometric_facial_recognition
+  display_name: Biometric — Facial Recognition / Photograph
+  gliner_label: facial recognition or face scan data
+  token: BIOMETRIC_FACE
+  policy:
+  - hipaa
+  description: Facial recognition data, face scan, facial feature descriptors, or full-face patient photographs
+- id: biometric_voiceprint
+  display_name: Biometric — Voiceprint
+  gliner_label: voiceprint or voice recognition data
+  token: BIOMETRIC_VOICE
+  policy:
+  - hipaa
+  description: Voice recognition data or voiceprint identifiers
+- id: biometric_iris_scan
+  display_name: Biometric — Iris Scan
+  gliner_label: iris scan or retina scan
+  token: BIOMETRIC_IRIS
+  policy:
+  - hipaa
+  description: Iris scan or retina scan data
+- id: biometric_dna
+  display_name: Biometric — DNA Information
+  gliner_label: DNA profile or genetic information
+  token: BIOMETRIC_DNA
+  policy:
+  - hipaa
+  description: DNA profile, genetic data, or genomic information
+- id: fingerprint
+  display_name: Fingerprint Data
+  gliner_label: fingerprint or palm print data
+  token: FINGERPRINT
+  policy:
+  - hipaa
+  description: Fingerprint or palm print biometric data
+- id: organization_name
+  display_name: Company / Organization / Government Body / Foundation Name
+  gliner_label: company or organization name
+  token: COMPANY
+  policy:
+  - hipaa
+  description: 'Company, business, nonprofit, government agency, or organization name. Examples: ''OpenAI Technologies'', ''Bright Future Solutions'', ''Helping Hands Foundation'', ''Department of Public Services'', ''Tata Consultancy Services''. Do NOT flag city names, state names, country names, or geographic locations on their own.'
+- id: signature
+  display_name: Signature
+  gliner_label: electronic or physical signature
+  token: SIGNATURE
+  policy:
+  - hipaa
+  description: Electronic or physical signature reference
+- id: credit_card_number
+  display_name: Credit / Debit Card Number (PAN)
+  gliner_label: credit or debit card number
+  token: CARD_NUMBER
+  policy:
+  - pci_dss
+  description: 'Primary Account Number (PAN). Example: 4111 1111 1111 1111'
+  single_line: true
+  priority: 1
+  check: luhn
+  patterns:
+  - '\b(\d{4}[-\s]\d{4}[-\s]\d{4}[-\s]\d{4})\b'
+  - '\b(\d{8}\s{1,256}\d{4}\s{1,256}\d{4})\b'
+  - '\b(\d{4}[-\s]\d{6}[-\s]\d{5})\b'
+  - '\b(\d{4}[-\s]\d{4}[-\s]\d{4}[-\s]\d{1})\b'
+  - '\b(\d{4}[-\s]\d{4}[-\s]\d{4}[-\s]\d{2})\b'
+  - '(?<!\d)(4\d{15})(?!\d)'
+  - '(?<!\d)(5[1-5]\d{14})(?!\d)'
+  - '(?:Bank\s{1,256}Card\s{1,256}Number|Corporate\s{1,256}Card\s{1,256}Number)\s{0,256}[:#]?\s{0,256}(\d{4}(?:[-\s]\d{4}){2,3}[-\s]?\d{1,4})'
+- id: card_holder_name
+  display_name: Card Holder Name
+  gliner_label: cardholder name on payment card
+  token: CARD_HOLDER
+  policy:
+  - pci_dss
+  description: Name physically printed on a credit or debit card — detected via GLiNER when contextually adjacent to card data.
+  strip_leading_words:
+  - Dr
+  - Doctor
+  requires_context:
+  - card
+  - cards
+  - cardholder
+  - card holder
+  - card holders
+  - debit
+  - credit
+  - visa
+  - mastercard
+  - amex
+  - american express
+  - discover
+  - payment card
+  - cvv
+  - cvc
+  - expiry
+  - expiration
+  - name on card
+  fallback_entity: person_name
+- id: card_expiration_date
+  display_name: Card Expiry MM/YY (two-digit year, no day)
+  gliner_label: card expiration date
+  token: CARD_EXP
+  policy:
+  - pci_dss
+  description: Credit/debit card expiry date in MM/YY, MM-YY, MM/YYYY, or MM-YYYY format. Exactly 2 digits month + (2 or 4) digits year. NEVER flag 3-part dates with a day and 4-digit year like '03/14/2025' — those are clinical dates.
+  single_line: true
+- id: card_service_code
+  display_name: Card Service Code / CVV / CVC
+  gliner_label: CVV card security code 3 digit verification value
+  token: CVV
+  policy:
+  - pci_dss
+  description: 'Card verification value or magstripe service code — the 3 or 4 digit security code on a payment card, or the 3-digit Track 1/2 service code. Detect ONLY near explicit keywords: CVV, CVC, CVV2, CAV2, CID, Security Code, Service Code, Magstripe/EMV/Track/ATM/POS Service Code, plus the compact prefixes SC, MSC, TRK, EMV, AUTH, PAY, CARDSC. Do NOT tag amounts, dates, case numbers, or any other 3-4 digit values without these keywords.'
+  single_line: true
+- id: card_track_data
+  display_name: Card Track Data (Magnetic Stripe)
+  gliner_label: card magnetic stripe track data
+  token: CARD_TRACK
+  policy:
+  - pci_dss
+  description: Full magnetic stripe track data. Track 1 starts with %B followed by PAN and cardholder name. Track 2 starts with semicolon followed by PAN. PCI-DSS SAD.
+  priority: 1
+  patterns:
+  - regex: '(%B[\d\.]{6,19}\^[^\^]{1,26}\^\d{4}[^\?]{0,4096}\?)'
+  - regex: '(;\d{13,19}=\d{4}[^?]{0,4096}\?)'
+- id: card_pin
+  display_name: Card PIN / PIN Block
+  gliner_label: card PIN or PIN block
+  token: CARD_PIN
+  policy:
+  - pci_dss
+  description: 'Payment card PIN or encrypted PIN block. Flag the value near keyword: PIN, PIN Block, MPIN, TPIN, SECURECODE, PAYCODE, AUTHCODE. PCI-DSS SAD.'
+- id: card_cryptogram
+  display_name: Card Cryptogram / Dynamic Auth Value
+  gliner_label: card transaction cryptogram ARQC
+  token: CRYPTOGRAM
+  policy:
+  - pci_dss
+  description: 'EMV chip cryptogram or dynamic authentication value generated per-transaction. Detect near keywords: Cryptogram, ARQC, TC, AAC, Dynamic Auth.'
+- id: card_iin_bin
+  display_name: Card IIN / BIN (Issuer Identification Number)
+  gliner_label: card BIN or IIN issuer number
+  token: IIN
+  policy:
+  - pci_dss
+  description: 'Issuer Identification Number — first 6-8 digits of a PAN. PCI-DSS protected when stored separately. Detect near keywords: IIN, BIN, Issuer Number.'
+- id: bank_account_number
+  display_name: Bank Account Number
+  gliner_label: bank account number
+  token: BANK_ACCOUNT
+  policy:
+  - pci_dss
+  - hipaa
+  description: 'Detect based on keyword: Bank Account Number, Account Number, Checking Account, Savings Account'
+  single_line: true
+- id: bank_routing_number
+  display_name: Bank Routing Number
+  gliner_label: bank routing number
+  token: ROUTING_NUMBER
+  policy:
+  - pci_dss
+  - hipaa
+  description: 'Flag only the 9-digit numeric value (e.g. 021000021) near keywords: Routing Number, ABA Number. NOT the label ''Routing Number'' itself.'
+  single_line: true
+  priority: 1
+  check: aba
+  patterns:
+  - 'Routing\s{1,256}(?:Number|No)\s{0,256}[:#]?\s{0,256}(\d{9})'
+  - 'ABA\s{0,256}(?:Number|No|#)?\s{0,256}[:#]?\s{0,256}(\d{9})'
+  - 'RTN\s{0,256}[:#]?\s{0,256}(\d{9})'
+  - 'Bank\s{1,256}Transit\s{1,256}Number\s{0,256}[:#]?\s{0,256}(\d{9})'
+  - 'Customer\s{1,256}provided\s{1,256}RTN\s{1,256}(\d{9})'
+  - '(?:routing|RTN)\s{1,256}(\d{9})\b'
+  - '\bABA\s{0,256}#\s{0,256}(\d{9})\b'
+  - '(?:Bank\s{1,256}Transit|Wire\s{1,256}Transit|Fedwire(?:\s{1,256}Routing)?|ACH\s{1,256}Routing)\s{0,256}(?:Number|No|#)?\s{0,256}[:#]?\s{0,256}(\d{9})\b'
+  - '\b(ABA-\d{9})\b'
+  - '(?:wire\s{1,256}to|deposit\s{1,256}to|transfer\s{1,256}to)\s{1,256}(?:routing|RTN|ABA)\s{0,256}[:#]?\s{0,256}(\d{9})\b'
+  - '(?<!\d)([0-3]\d{8})(?!\d)'
+- id: iban
+  display_name: IBAN
+  gliner_label: IBAN international bank account number
+  token: IBAN
+  policy:
+  - pci_dss
+  - hipaa
+  description: Flag only the actual IBAN value starting with 2-letter country code + digits (e.g. GB29NWBK60161331926819). NOT the label word 'IBAN' itself.
+  single_line: true
+  priority: 1
+  check: iban
+  patterns:
+  - '\b([A-Z]{2}\d{2}[A-Z0-9]{11,30})\b'
+  - regex: '\b([A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7})\b'
+    case: sensitive
+  - regex: '\b([A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7} [A-Z0-9]{1,3})\b'
+    case: sensitive
+- id: swift_bic_code
+  display_name: SWIFT / BIC Code
+  gliner_label: SWIFT BIC code
+  token: SWIFT
+  policy:
+  - pci_dss
+  description: 'SWIFT Bank Identifier Code (8 or 11 chars: 4 bank code + 2 country + 2 location + optional 3 branch). Example: CHASUS33, BNPAFRPPPAR. Detect near keywords: SWIFT, BIC, SWIFT Code, BIC Code.'
+  single_line: true
+- id: merchant_id
+  display_name: Merchant ID (MID)
+  gliner_label: merchant ID MID
+  token: MERCHANT_ID
+  policy:
+  - pci_dss
+  description: 'Merchant identifier assigned by the payment processor. Detect near keyword: Merchant ID, MID. Example: MID-88234001. Capture the full token including MID- prefix.'
+- id: terminal_id
+  display_name: Terminal ID (TID)
+  gliner_label: terminal ID TID
+  token: TERMINAL_ID
+  policy:
+  - pci_dss
+  description: 'POS terminal identifier assigned by the acquirer. Detect near keyword: Terminal ID, TID. Example: TID-44120099. Capture the full token including TID- prefix.'
+- id: transaction_id
+  display_name: Transaction ID
+  gliner_label: transaction ID
+  token: TRANSACTION_ID
+  policy:
+  - pci_dss
+  description: 'Payment transaction identifier. Detect near keyword: Transaction ID, TXN, Transaction No. Example: TXN-20240508-00123'
+- id: password
+  display_name: Password
+  gliner_label: password or secret passphrase
+  token: PASSWORD
+  policy:
+  - general
+  description: User passwords, PINs, passphrases, and secret keys
+- id: username
+  display_name: Username / User ID
+  gliner_label: username or login ID
+  token: USERNAME
+  policy:
+  - general
+  description: 'Detect based on keyword: username, userid, user id, login. Only flag when contextually tied to a password or authentication context'
+- id: confidential
+  display_name: Confidential Data
+  gliner_label: confidential or top secret information
+  token: CONFIDENTIAL
+  policy:
+  - general
+  description: 'Content explicitly marked as sensitive. Detect based on keyword: CONFIDENTIAL, SENSITIVE, TOP SECRET, RESTRICTED'
+- id: cookie_session_token
+  display_name: Session Token / API Key / JWT
+  gliner_label: session token or API key
+  token: TOKEN
+  policy:
+  - general
+  description: Authentication tokens, session cookies, JWT tokens, API keys, access tokens, bearer tokens
+  priority: 1
+  patterns:
+  - '(?<![A-Za-z0-9_\-])(eyJ[A-Za-z0-9_\-]{1,16384}(?:\.[A-Za-z0-9_\-]{1,16384}){2})'
+  - '(sk-[A-Za-z0-9_\-]{10,16384})'
+  - '(?:API\s{1,256}Key|API\s{1,256}Token|Session\s{1,256}Token|Bearer\s{1,256}Token|Access\s{1,256}Token)\s{0,256}[:#]?\s{0,256}([A-Za-z0-9_\-\.]{10,16384})'
+  - '(?:token|TOKEN)\s{1,256}([A-Za-z0-9_\-]{32,16384})\b'
+  - '(?:JWT\s{1,256}Token|JWT\s{1,256}Key|Auth\s{1,256}Token)\s{0,256}[:#=]?\s{0,256}(JWT-[A-Za-z0-9_\-\.]{2,40})\b'
+  - '\b(JWT-[A-Za-z0-9_\-]{2,20})\b'
+  - '(?:Hospital\s{1,256}WiFi\s{1,256}Session\s{1,256}ID|Telemedicine\s{1,256}Session\s{1,256}ID)\s{0,256}[:#]?\s{0,256}([A-Za-z0-9\-]{4,20})'
+  - '(?<![A-Za-z0-9_\-])(eyJ[A-Za-z0-9_\-]{6,16384}\.[A-Za-z0-9_\-]{4,16384}(?:\.[A-Za-z0-9_\-]{1,16384})?)\b'
+  - '((?-i:PHPSESSID|JSESSIONID|connect\.sid|csrftoken|csrf_token|access_token|auth_token|refresh_token|session_id|sessionid|sess_id|_session|sid)\s{0,256}=\s{0,256}[^\s;,&]{4,256})'
+  - '\b((?:sess|sid|tok|token|csrf|auth|sess_id|sessid)_[A-Za-z0-9]{6,16384})\b'
+  - '\b((?:scid|usi|pst|api|est|cst|dat|sls|jwt|access|login|portal|sit)_[A-Za-z0-9]{6,16384})\b'
+  - '(?<![A-Za-z0-9_\-])(eyJ[A-Za-z0-9_\-]{20,16384})(?![A-Za-z0-9_\-])'
+  - '(remember[-_]me\s{0,256}=[^\s;,&]{4,256})'
+  - '(?:LOGIN\s{1,256}SESSION#?|SESSION\s{1,256}(?:ID|TOKEN)#?|PORTAL\s{1,256}SESSION\s{1,256}ID)\s{0,256}[:#]?\s{0,256}([A-Za-z0-9_\-]{6,16384})\b'
+  - regex: '(?<![A-Za-z0-9_])((?:gh[pousr]_[A-Za-z0-9]{30,255}|github_pat_[A-Za-z0-9_]{20,255}|xox[abeoprs]-[A-Za-z0-9\-]{10,255}|[spr]k_(?:live|test)_[A-Za-z0-9]{16,255}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35}))(?![A-Za-z0-9_])'
+    case: sensitive
+  - '\bBearer\s{1,8}([A-Za-z0-9\-._~+/]{16,2048}={0,4})'
+  - '(?:Set-Cookie|Cookie)\s{0,4}:\s{0,4}([A-Za-z0-9_.\-]{1,64}=[^;\s]{8,2048})'
+  - '(?:session|sess|sid|token|cookie)(?:[\s_\-]{0,3}(?:id|key))?[\s:=#]{1,8}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b'
+- id: racial_ethnic_origin
+  display_name: Racial or Ethnic Origin
+  gliner_label: racial or ethnic background
+  token: RACE_ETHNICITY
+  policy:
+  - general
+  description: References to a person's racial or ethnic background
+- id: physical_characteristics
+  display_name: Physical Characteristics / Description
+  gliner_label: physical description height weight hair color eye color scar tattoo identifying marks
+  token: PHYSICAL_DESC
+  policy:
+  - general
+  description: 'Descriptive physical characteristics of a person: height value (e.g. 5''10, 6ft), weight value (e.g. 180lbs), hair color (e.g. brown hair), eye color (e.g. blue eyes), skin tone, identifying marks (e.g. scar on left cheek, tattoo). Flag the descriptive value after ''Physical Characteristics'' keyword or standalone body descriptions.'
+- id: race
+  display_name: Race
+  gliner_label: person's race
+  token: RACE
+  policy:
+  - general
+  description: Reference to a person's race
+- id: religion
+  display_name: Religion
+  gliner_label: religious beliefs or affiliation
+  token: RELIGION
+  policy:
+  - general
+  description: Reference to a person's religious beliefs or affiliation
+- id: employment_history
+  display_name: Employment History
+  gliner_label: employer name, job title, or work history
+  token: EMPLOYMENT_HISTORY
+  policy:
+  - general
+  description: Past or current employer details, job titles, work history
+- id: performance_evaluation
+  display_name: Performance Evaluation
+  gliner_label: performance review rating or appraisal
+  token: PERFORMANCE_EVAL
+  policy:
+  - general
+  description: Employee performance review data, ratings, or appraisal notes
+- id: student_records_ferpa
+  display_name: Student Records (FERPA)
+  gliner_label: student grades, transcript, or enrollment record
+  token: STUDENT_RECORD
+  policy:
+  - general
+  description: 'Educational records protected under FERPA: grades, transcripts, enrollment data'
+- id: state_id_number
+  display_name: State ID Number
+  gliner_label: state government ID number
+  token: STATE_ID
+  policy:
+  - general
+  description: 'State-issued ID number. Detect based on keyword: State ID, State Identification Number'
+- id: fbi_number
+  display_name: FBI Number
+  gliner_label: FBI identification number
+  token: FBI_NUMBER
+  policy:
+  - law_enforcement
+  description: 'FBI identification number. Detect based on keyword: FBI Number, FBI #'
+- id: chri
+  display_name: Criminal History Record Information (CHRI)
+  gliner_label: criminal history record
+  token: CHRI
+  policy:
+  - law_enforcement
+  description: 'Criminal history record information. Detect based on keyword: CHRI, criminal history, rap sheet'
+- id: arrest_record
+  display_name: Arrest Record
+  gliner_label: arrest record or booking record
+  token: ARREST_RECORD
+  policy:
+  - law_enforcement
+  description: Flag the booking ID, arrest details, or case reference value. NOT the label word 'Arrest Record' itself.
+- id: case_number
+  display_name: Case Number
+  gliner_label: court case number criminal case docket number
+  token: CASE_NUMBER
+  policy:
+  - law_enforcement
+  description: 'Flag only the actual case ID value (e.g. CR-2024-00445, 2026-CR-001) near keywords: Case Number, Case #, Docket. NOT the label ''Case Number'' itself.'
+- id: warrant_data
+  display_name: Warrant Data
+  gliner_label: arrest warrant or search warrant number
+  token: WARRANT
+  policy:
+  - law_enforcement
+  description: 'Arrest or search warrant information. Detect based on keyword: warrant, warrant number, arrest warrant'
+- id: incident_report
+  display_name: Incident Report
+  gliner_label: police incident report number
+  token: INCIDENT_REPORT
+  policy:
+  - law_enforcement
+  description: 'Police or incident report number or data. Detect based on keyword: incident report, report number, IR#'
+- id: incarceration_info
+  display_name: Incarceration Information
+  gliner_label: incarceration or inmate record
+  token: INCARCERATION
+  policy:
+  - law_enforcement
+  description: 'Incarceration or detention details. Detect based on keyword: inmate number, booking number, incarcerated, jail ID'
+- id: missing_person_report
+  display_name: Missing Person Report
+  gliner_label: missing person report
+  token: MISSING_PERSON
+  policy:
+  - law_enforcement
+  description: 'Missing person report or record. Detect based on keyword: missing person, NCIC missing'
+- id: wanted_person_report
+  display_name: Wanted Person Report
+  gliner_label: wanted person or fugitive record
+  token: WANTED_PERSON
+  policy:
+  - law_enforcement
+  description: 'Wanted person or fugitive record. Detect based on keyword: wanted person, fugitive, NCIC wanted'
+- id: sex_offender_report
+  display_name: Sex Offender Report
+  gliner_label: sex offender registration record
+  token: SEX_OFFENDER
+  policy:
+  - law_enforcement
+  description: 'Sex offender registration record. Detect based on keyword: sex offender, SORA, registered offender'
+- id: protection_orders
+  display_name: Protection Orders
+  gliner_label: restraining order or protection order
+  token: PROTECTION_ORDER
+  policy:
+  - law_enforcement
+  description: 'Restraining order or protection order data. Detect based on keyword: restraining order, protection order, TRO'
+- id: foreign_fugitives
+  display_name: Foreign Fugitives Record
+  gliner_label: foreign fugitive or Interpol record
+  token: FOREIGN_FUGITIVE
+  policy:
+  - law_enforcement
+  description: 'Foreign fugitive or international warrant record. Detect based on keyword: foreign fugitive, Interpol, extradition'
+- id: identity_theft_victims
+  display_name: Identity Theft Victim Record
+  gliner_label: identity theft victim report
+  token: ID_THEFT_VICTIM
+  policy:
+  - law_enforcement
+  description: 'Identity theft victim report or record. Detect based on keyword: identity theft, ID theft victim'
+- id: gang_terrorist_member
+  display_name: Gang / Terrorist Member Record
+  gliner_label: gang membership or terrorist watchlist
+  token: GANG_TERRORIST
+  policy:
+  - law_enforcement
+  description: 'Gang membership or terrorist watchlist record. Detect based on keyword: gang member, terrorist, watchlist'
+- id: supervised_release
+  display_name: Supervised Release Record
+  gliner_label: supervised release or post-conviction supervision
+  token: SUPERVISED_RELEASE
+  policy:
+  - law_enforcement
+  description: 'Supervised release or post-conviction supervision record. Detect based on keyword: supervised release, supervision record'
+- id: probation_record
+  display_name: Probation Record
+  gliner_label: probation record or probation number
+  token: PROBATION
+  policy:
+  - law_enforcement
+  description: 'Probation record or probation officer data. Detect based on keyword: probation, probation officer, probation number'
+- id: parole_record
+  display_name: Parole Record
+  gliner_label: parole record or parole number
+  token: PAROLE
+  policy:
+  - law_enforcement
+  description: 'Parole record or parole board data. Detect based on keyword: parole, parole officer, parole number'
+- id: stolen_vehicle
+  display_name: Stolen Vehicle Record
+  gliner_label: stolen vehicle report
+  token: STOLEN_VEHICLE
+  policy:
+  - law_enforcement
+  description: 'Stolen vehicle report. Detect based on keyword: stolen vehicle, stolen car, NCIC stolen vehicle'
+- id: stolen_guns
+  display_name: Stolen Guns Record
+  gliner_label: stolen firearm or stolen gun report
+  token: STOLEN_GUNS
+  policy:
+  - law_enforcement
+  description: 'Stolen firearm report. Detect based on keyword: stolen gun, stolen firearm, NCIC firearm'
+- id: stolen_license_plate
+  display_name: Stolen License Plate
+  gliner_label: stolen license plate
+  token: STOLEN_PLATE
+  policy:
+  - law_enforcement
+  description: 'Stolen license plate report. Detect based on keyword: stolen plate, stolen license plate'
+- id: stolen_boats
+  display_name: Stolen Boats Record
+  gliner_label: stolen boat or vessel report
+  token: STOLEN_BOAT
+  policy:
+  - law_enforcement
+  description: 'Stolen boat or watercraft report. Detect based on keyword: stolen boat, stolen vessel'
+- id: stolen_securities
+  display_name: Stolen Securities Record
+  gliner_label: stolen financial securities report
+  token: STOLEN_SECURITIES
+  policy:
+  - law_enforcement
+  description: 'Stolen financial securities report. Detect based on keyword: stolen securities, stolen bonds, stolen stocks'
+- id: stolen_articles
+  display_name: Stolen Articles Record
+  gliner_label: stolen property or stolen articles report
+  token: STOLEN_ARTICLES
+  policy:
+  - law_enforcement
+  description: 'Stolen property or articles report. Detect based on keyword: stolen property, stolen articles, stolen goods'
+- id: driver_history
+  display_name: Driver History Record
+  gliner_label: driving record or DMV record
+  token: DRIVER_HISTORY
+  policy:
+  - transportation
+  description: 'Driver history, driving record, or DMV record. Detect based on keyword: driving record, driver history, DMV record'
+- id: bart_employee_id
+  display_name: BART Employee ID
+  gliner_label: BART transit employee ID
+  token: BART_EMP_ID
+  policy:
+  - transportation
+  description: BART (Bay Area Rapid Transit) employee or contractor identifier. Detected by keyword (BART Employee ID, BART Worker ID, BART Personnel Number, Operator ID, Badge Number, Workforce ID, Crew ID, Contractor ID, Transit Staff Identifier, etc.) or by industry prefix code (BWI, BPN, BOI, TSI, BBN, BWF, BCI, BCN, EBI, TPC, BIEC, BRC, TWI, BEI, BART, BST, BEN, BARTEMP, TEI, REI, TEN, TAE, BHR, SEI, BMS, PTE, TOS, BTM, TRE, MTS, OP, TTI, RTC).
+- id: financial_amount
+  display_name: Transaction / Financial Amount
+  gliner_label: financial dollar amount
+  token: AMOUNT
+  policy:
+  - general
+  description: 'Dollar or currency amount in a financial transaction, payment, or account context. Example: ''$12,450'', ''$18,700.00'', ''$219.96'', ''1002.00 USD''.'
+- id: card_type
+  display_name: Payment Card Brand (Visa / Mastercard / Amex / Discover)
+  gliner_label: payment card brand Visa Mastercard Amex
+  token: CARD_TYPE
+  policy:
+  - pci_dss
+  description: 'Payment card network brand ONLY: Visa, Mastercard, American Express, Discover, JCB, UnionPay. Do NOT flag automobile brands, clothing brands, or any non-payment-card brands.'
+- id: card_last4
+  display_name: Card Last 4 Digits
+  gliner_label: last 4 digits of card number
+  token: CARD_LAST4
+  policy:
+  - pci_dss
+  description: 'Last 4 digits of a payment card referenced as ''ending in XXXX'' or ''last four digits XXXX''. Example: ''card ending in 8821'', ''ending in 4451''.'
+- id: employee_id
+  display_name: Employee ID / Staff Number
+  gliner_label: employee ID number
+  token: EMPLOYEE_ID
+  policy:
+  - general
+  description: 'Employee identification number. Example: ''EMP-77421'', ''EMPID-12345''. Detect near keywords: Employee ID, Staff ID, EMP.'
+- id: medication_name
+  display_name: Prescription Medication / Drug Name with Dosage
+  gliner_label: prescription medication name with dosage
+  token: MEDICATION
+  policy:
+  - hipaa
+  description: 'Name of a prescribed medication, drug, or pharmaceutical treatment, typically with dosage. Example: ''Prednisone 20mg'', ''Albuterol inhaler'', ''Lisinopril 10mg daily'', ''Metformin 500mg''.'
+- id: vehicle_registration
+  display_name: Vehicle Registration Number
+  gliner_label: vehicle registration number
+  token: VEHICLE_NUMBER
+  policy:
+  - general
+  description: 'Vehicle registration or license plate number. Example: ''TX-98-AB-2211'', ''CA 7ABC123''. Different from VIN.'
+- id: student_id
+  display_name: Student ID Number
+  gliner_label: student ID number
+  token: STUDENT_ID
+  policy:
+  - general
+  description: 'Student identification number. Example: ''STU-551992''. Detect near keyword: Student ID.'
+- id: tax_id_number
+  display_name: Tax Identification Number / TIN / EIN
+  gliner_label: tax ID EIN TIN
+  token: TAX_ID
+  policy:
+  - general
+  description: 'Tax identification, employer identification, or individual taxpayer ID. Example: ''TAX-882119'', ''EIN 12-3456789'', ''TIN-123456789''. Capture the full token including label prefix.'
+- id: flight_number
+  display_name: Flight Number
+  gliner_label: airline flight number
+  token: FLIGHT_NUMBER
+  policy:
+  - general
+  description: 'Airline flight number. Example: ''AI-442'', ''BA-117'', ''AA 100''. Detect near keyword: flight, flt.'
+- id: booking_reference
+  display_name: Booking / Reservation Reference
+  gliner_label: booking or reservation reference
+  token: BOOKING_ID
+  policy:
+  - general
+  description: 'Hotel, flight, or travel booking reference number. Example: ''BK-771922'', ''PNR: ABC123''. Detect near keyword: booking reference, reservation, PNR.'
+- id: claim_number
+  display_name: Insurance Claim Number
+  gliner_label: insurance claim number
+  token: CLAIM_ID
+  policy:
+  - general
+  description: 'Insurance claim number. Example: ''CLM-882901''. Detect near keyword: claim number, claim ID.'
+- id: application_id
+  display_name: Government Application / Reference Number
+  gliner_label: application ID or government reference number
+  token: APPLICATION_ID
+  policy:
+  - general
+  description: 'Government or official application reference number. Example: ''GOV-551882'', ''APP-12345''. Detect near keyword: application number, reference number, GOV.'
+- id: hospital_name
+  display_name: Hospital / Medical Center / Clinic Name
+  gliner_label: hospital or medical center name
+  token: HOSPITAL
+  policy:
+  - hipaa
+  description: 'Name of a hospital, medical center, health system, clinic, or other healthcare facility. Example: ''Westside Medical Center'', ''Valley Diagnostics Laboratory'', ''Pacific Bay Medical Center''.'
+- id: bank_name
+  display_name: Bank / Financial Institution Name
+  gliner_label: bank or financial institution name
+  token: BANK
+  policy:
+  - pci_dss
+  description: 'Name of a bank, credit union, or financial institution. Example: ''City National Bank'', ''Chase'', ''Wells Fargo'', ''Bank of America''.'
+- id: insurance_company_name
+  display_name: Insurance Company Name
+  gliner_label: insurance company proper name like Aetna Blue Cross Cigna Humana
+  token: INSURANCE_COMPANY
+  policy:
+  - general
+  description: 'Name of an insurance company or provider. Example: ''United Shield Insurance'', ''Blue Cross Blue Shield'', ''Aetna'', ''UnitedHealth''. Do NOT flag phrases like ''her insurance'', ''his insurance'', ''their insurance'', ''the insurance'', ''my insurance''. Must be a proper company name.'
+- id: university_name
+  display_name: University / College Name
+  gliner_label: university or college name
+  token: UNIVERSITY
+  policy:
+  - general
+  description: 'Name of a university, college, or academic institution. Example: ''Northern State University'', ''MIT'', ''Harvard University''.'
+- id: law_firm_name
+  display_name: Law Firm / Legal Practice Name
+  gliner_label: law firm name
+  token: LAW_FIRM
+  policy:
+  - general
+  description: 'Name of a law firm, legal practice, or attorney''s office. Example: ''Grant & Associates'', ''Smith & Jones LLP''.'
+- id: court_name
+  display_name: Court / Judicial Body Name
+  gliner_label: court name
+  token: COURT
+  policy:
+  - general
+  description: 'Name of a court or judicial body. Example: ''California Superior Court'', ''US District Court'', ''Family Court''.'
+- id: hotel_name
+  display_name: Hotel / Accommodation Name
+  gliner_label: hotel or accommodation name
+  token: HOTEL
+  policy:
+  - general
+  description: 'Name of a hotel, resort, or accommodation. Example: ''Grand Royal Hotel'', ''Marriott Downtown'', ''Hilton Garden Inn''.'
+- id: first_name
+  models:
+  - nvidia
+  display_name: First Name
+  gliner_label: first name
+  token: FIRST_NAME
+  policy:
+  - general
+  description: HIPAA names; part of a full name
+  on_request_only: true
+- id: last_name
+  models:
+  - nvidia
+  display_name: Last Name
+  gliner_label: last name
+  token: LAST_NAME
+  policy:
+  - general
+  description: HIPAA names; part of a full name
+  on_request_only: true
+- id: date_general
+  models:
+  - nvidia
+  display_name: Date
+  gliner_label: calendar date
+  token: DATE
+  policy:
+  - general
+  description: HIPAA dates directly related to an individual
+  counter_group: date
+- id: time_of_day
+  models:
+  - nvidia
+  display_name: Time
+  gliner_label: time of day
+  token: TIME
+  policy:
+  - general
+  description: HIPAA date and time elements when linked to a person
+- id: date_time_stamp
+  models:
+  - nvidia
+  display_name: Date and Time
+  gliner_label: date and time
+  token: DATE_AND_TIME
+  policy:
+  - general
+  description: HIPAA date elements
+- id: country_name
+  models:
+  - nvidia
+  display_name: Country
+  gliner_label: country name
+  token: COUNTRY
+  policy:
+  - general
+  description: location data
+- id: county_name
+  models:
+  - nvidia
+  display_name: County
+  gliner_label: county name
+  token: COUNTY
+  policy:
+  - general
+  description: HIPAA geographic subdivision smaller than a state
+- id: occupation_title
+  models:
+  - nvidia
+  display_name: Occupation
+  gliner_label: occupation or job title
+  token: OCCUPATION
+  policy:
+  - general
+  description: quasi-identifier; client scope to confirm
+- id: age_value
+  models:
+  - nvidia
+  display_name: Age
+  gliner_label: age of a person
+  token: AGE
+  policy:
+  - general
+  description: HIPAA ages over 89
+- id: gender_identity
+  models:
+  - nvidia
+  display_name: Gender
+  gliner_label: gender
+  token: GENDER
+  policy:
+  - general
+  description: personal attribute
+- id: language_spoken
+  models:
+  - nvidia
+  display_name: Language
+  gliner_label: language spoken
+  token: LANGUAGE
+  policy:
+  - general
+  description: quasi-identifier; client scope to confirm
+- id: education_level
+  models:
+  - nvidia
+  display_name: Education Level
+  gliner_label: education level
+  token: EDUCATION_LEVEL
+  policy:
+  - general
+  description: quasi-identifier; client scope to confirm
+- id: employment_status
+  models:
+  - nvidia
+  display_name: Employment Status
+  gliner_label: employment status
+  token: EMPLOYMENT_STATUS
+  policy:
+  - general
+  description: personal attribute; client scope to confirm
+- id: political_view
+  models:
+  - nvidia
+  display_name: Political View
+  gliner_label: political opinion
+  token: POLITICAL_VIEW
+  policy:
+  - general
+  description: GDPR Art. 9 political opinions
+- id: sexual_orientation
+  models:
+  - nvidia
+  display_name: Sexual Orientation
+  gliner_label: sexual orientation
+  token: SEXUAL_ORIENTATION
+  policy:
+  - general
+  description: GDPR Art. 9 sex life or sexual orientation
+- id: blood_type
+  models:
+  - nvidia
+  display_name: Blood Type
+  gliner_label: blood type
+  token: BLOOD_TYPE
+  policy:
+  - general
+  description: GDPR Art. 9 health data
+- id: customer_id
+  models:
+  - nvidia
+  display_name: Customer ID
+  gliner_label: customer id number
+  token: CUSTOMER_ID
+  policy:
+  - general
+  description: HIPAA other unique identifying number
+- id: unique_id
+  models:
+  - nvidia
+  display_name: Unique ID
+  gliner_label: unique identifier
+  token: UNIQUE_ID
+  policy:
+  - general
+  description: HIPAA other unique identifying number
+- id: national_id
+  models:
+  - nvidia
+  display_name: National ID
+  gliner_label: national identification number
+  token: NATIONAL_ID
+  policy:
+  - general
+  description: government-issued identifier
+- id: medical_condition
+  models:
+  - nvidia
+  display_name: Medical Condition
+  gliner_label: medical condition or diagnosis
+  token: MEDICAL_CONDITION
+  policy:
+  - general
+  description: GDPR Art. 9 health data; HIPAA PHI
+- id: medical_procedure
+  models:
+  - nvidia
+  display_name: Medical Procedure
+  gliner_label: medical procedure
+  token: MEDICAL_PROCEDURE
+  policy:
+  - general
+  description: GDPR Art. 9 health data; HIPAA PHI
+- id: medication_dosage
+  models:
+  - nvidia
+  display_name: Medication Dosage
+  gliner_label: medication dosage
+  token: MEDICATION_DOSAGE
+  policy:
+  - general
+  description: GDPR Art. 9 health data; HIPAA PHI
+- id: marital_status
+  models:
+  - nvidia
+  display_name: Marital Status
+  gliner_label: marital status
+  token: MARITAL_STATUS
+  policy:
+  - general
+  description: personal attribute; client scope to confirm
+- id: trade_union_membership
+  models:
+  - nvidia
+  display_name: Trade Union Membership
+  gliner_label: trade union membership
+  token: TRADE_UNION_MEMBERSHIP
+  policy:
+  - general
+  description: GDPR Art. 9 trade-union membership
+- id: social_media_handle
+  models:
+  - nvidia
+  display_name: Social Media Handle
+  gliner_label: social media handle
+  token: SOCIAL_MEDIA_HANDLE
+  policy:
+  - general
+  description: online identity
+- id: crypto_wallet_address
+  models:
+  - nvidia
+  display_name: Crypto Wallet Address
+  gliner_label: cryptocurrency wallet address
+  token: CRYPTO_WALLET_ADDRESS
+  policy:
+  - general
+  description: financial identifier
+  priority: 5
+  patterns:
+  - '\b(bc1[a-z0-9]{25,87})\b'
+  - '\b([13][a-km-zA-HJ-NP-Z1-9]{25,34})\b'
+  - '\b(0x[a-fA-F0-9]{40})\b'
+- id: private_key
+  models:
+  - nvidia
+  display_name: Private Key
+  gliner_label: private cryptographic key
+  token: PRIVATE_KEY
+  policy:
+  - general
+  description: credential
+  priority: 5
+  patterns:
+  - '(-----BEGIN (?:[A-Z]{1,256} ){0,64}PRIVATE KEY-----[A-Za-z0-9+/=\s]{20,65536}?-----END (?:[A-Z]{1,256} ){0,64}PRIVATE KEY-----)'
+  - (-----BEGIN (?:[A-Z]{1,256} ){0,64}PRIVATE KEY-----)
+  - '\bprivate\s{1,256}key\s{0,256}(?:is|:|=)?\s{0,256}(0x[0-9a-f]{40,65536}|[0-9a-f]{64})\b'
+  - regex: '(-----BEGIN [A-Z ]{0,40}PRIVATE KEY-----(?:\r?\n[A-Za-z0-9+/=]{1,128}){1,1000})'
+    case: sensitive
+  - regex: (?<![A-Za-z0-9])(5[1-9A-HJ-NP-Za-km-z]{50}|[KL][1-9A-HJ-NP-Za-km-z]{51})(?![A-Za-z0-9])
+    case: sensitive
+  - regex: '(-----BEGIN PGP PRIVATE KEY BLOCK-----[A-Za-z0-9+/=:.\s\-]{20,65536}?-----END PGP PRIVATE KEY BLOCK-----)'
+    case: sensitive
+- id: access_token
+  models:
+  - nvidia
+  display_name: Access Token
+  gliner_label: access token or api bearer token
+  token: ACCESS_TOKEN
+  policy:
+  - general
+  description: credential
+  priority: 5
+  patterns:
+  - '(?<![A-Za-z0-9_\-])(eyJ[A-Za-z0-9_\-]{15,16384}(?:\.[A-Za-z0-9_\-]{1,16384}){0,2})'
+  - '\bBearer\s{1,256}([A-Za-z0-9._~+/\-]{16,16384}={0,16384})'
+  - '\b((?:ghp|gho|ghs|github_pat)_[A-Za-z0-9_]{20,16384})\b'
+  - '\b(glpat-[A-Za-z0-9_\-]{20,16384})'
+  - '\b(shp(?:at|ca|pa|ss)_[a-f0-9]{32})\b'
+  - '\b(ya29\.[A-Za-z0-9_\-]{20,16384})'
+  - '\b(xox[baprs]-[A-Za-z0-9\-]{10,16384})\b'
+  - '\b(sk-[A-Za-z0-9]{20,16384})\b'
+  - '\b(AKIA[0-9A-Z]{16})\b'
+  - '\b[A-Z_]{0,16384}(?:TOKEN|SECRET|API_KEY)[ \t]{0,256}=[ \t]{0,256}([^\s''\"]{16,16384})'
+- id: recovery_code
+  models:
+  - nvidia
+  display_name: Recovery Code
+  gliner_label: account recovery code
+  token: RECOVERY_CODE
+  policy:
+  - general
+  description: credential
+- id: database_connection_string
+  models:
+  - nvidia
+  display_name: Database Connection String
+  gliner_label: database connection string
+  token: DATABASE_CONNECTION_STRING
+  policy:
+  - general
+  description: credential
+  priority: 5
+  patterns:
+  - '\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|oracle|cassandra|jdbc:[a-z]{1,16384})://[^\s''"<>]{1,16384})'
+  - '\b((?:Data Source|Server|Host)=[^;\n]{1,16384};[^\n]{0,16384}?(?:Password|Pwd)=[^;\n]{1,16384})'
+  - '\b((?:jdbc:[a-z0-9]{1,16}:[a-z0-9]{1,16}:@|jdbc:[a-z0-9]{1,16}:(?://|@)|(?:couchdb|neo4j(?:\+s{1,2})?|bolt(?:\+s{1,2})?|clickhouse|snowflake|db2|firebird|couchbase|influxdb)://)[^\s''"<>]{1,2048})'
+  - '\b((?:Data Source|Server|Host|Driver|DSN|Provider|Initial Catalog|Database)=[^;\n]{1,256}(?:;\s{0,4}[A-Za-z][A-Za-z ]{1,24}=[^;\n]{0,256}){1,16};?)'
+- id: imei
+  models:
+  - nvidia
+  display_name: IMEI
+  gliner_label: mobile device imei number
+  token: IMEI
+  policy:
+  - general
+  description: HIPAA device identifier
+  priority: 0
+  check: imei
+  patterns:
+  - '\bIMEI(?:\s{0,256}(?:no\.?|number|#))?\s{0,256}(?:is|:|=)?\s{0,256}(\d{2}[ \-]?\d{6}[ \-]?\d{6}[ \-]?\d)\b'
+  - '\b(\d{2} \d{6} \d{6} \d)\b'
+  - '(?<![\d\-])(\d{2}[ \-]?\d{6}[ \-]?\d{6}[ \-]?\d)(?![\d\-])'
+- id: device_serial_number
+  models:
+  - nvidia
+  display_name: Device Serial Number
+  gliner_label: device serial number
+  token: DEVICE_SERIAL_NUMBER
+  policy:
+  - general
+  description: HIPAA device serial number
+- id: visa_number
+  models:
+  - nvidia
+  display_name: Visa Number
+  gliner_label: visa document number
+  token: VISA_NUMBER
+  policy:
+  - general
+  description: government-issued identifier
+- id: birth_certificate_number
+  models:
+  - nvidia
+  display_name: Birth Certificate Number
+  gliner_label: birth certificate number
+  token: BIRTH_CERTIFICATE_NUMBER
+  policy:
+  - general
+  description: government-issued identifier
+- id: national_id_cpf
+  models:
+  - nvidia
+  display_name: Brazil CPF
+  gliner_label: brazilian cpf number
+  token: BRAZIL_CPF
+  policy:
+  - general
+  description: government-issued identifier (non-US clients)
+  priority: 0
+  check: cpf
+  patterns:
+  - '\b(\d{3}\.\d{3}\.\d{3}-\d{2})\b'
+  - '\bCPF\s{0,256}(?:no\.?|number|#)?\s{0,256}[:#]?\s{0,256}(\d{11})\b'
+  - '(?<![\d.\-])(\d{11})(?!\d)'
+- id: national_id_cnpj
+  models:
+  - nvidia
+  display_name: Brazil CNPJ
+  gliner_label: brazilian cnpj company number
+  token: BRAZIL_CNPJ
+  policy:
+  - general
+  description: government-issued company identifier (non-US clients)
+  priority: 5
+  check: cnpj
+  patterns:
+  - '\b(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})\b'
+  - '\bCNPJ\s{0,256}(?:no\.?|number|#)?\s{0,256}[:#]?\s{0,256}(\d{14})\b'

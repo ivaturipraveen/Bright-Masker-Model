@@ -1,0 +1,27 @@
+# The project name scheme (train/dataset/name_scheme.py): a person is a first_name span + a last_name span, a title is outside the span,
+# a middle initial stays inside the first_name span, a lone given name is first_name.
+first_label: first_name
+last_label: last_name
+pseudo_member: "@name"            # contrast groups use this id for "a full person name rendered as first_name + last_name"
+locales: [en_US, en_US, en_US, en_GB, en_CA, en_AU, en_IN, de_DE, fr_FR, es_ES, it_IT, pt_BR, nl_NL, pl_PL, sv_SE]
+middle_initial_rate: 0.12
+title_rate: 0.12
+titles: [Mr., Mrs., Ms., Dr., Prof., Mx.]
+forms:
+  - {t: "{F} {L}", w: 12}
+  - {t: "{L}, {F}", w: 2}
+optional_prob: 0.25               # layouts write {~first} / {~last} / {~name} / {~last_t}: a name with this probability, else a neutral word
+fallback:
+  first: [there, team, all, everyone, colleagues]
+  last: [Customer, Member, Client]
+  last_t: [Customer, Sir or Madam, Valued customer]
+  name: [Support Team, Records Office, The Team, Admin]
+pseudo_spec:
+  cues: [name, full name, patient name, customer name, account holder, contact person, applicant name, name on file, requested by, prepared by]
+  frames:
+    - "Dear {v},"
+    - "Please ask {v} to call back."
+    - "The reservation is under {v}."
+    - "Meeting with {v} at noon."
+    - "Signed by {v} on behalf of the team."
+    - "{v} joined the call late."

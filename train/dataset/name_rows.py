@@ -1,8 +1,8 @@
-"""Name rows for train_v3: the name shapes that the old training data never contained (comma lists, "Last, First",
+"""Name rows for the training data: the name shapes that the old training data never contained (comma lists, "Last, First",
 initials, suffixes, titles), in two labelling modes. Contexts and counts come from config; nothing is tuned here.
 
   mode "full"  : every name is one `person_name` span (the production label)
-  mode "parts" : first_name and last_name spans (owner decision D2, 2026-12-09; no middle name)
+  mode "parts" : first_name and last_name spans (no middle name)
 
 Spans never include the separator (comma, "and"), nor a title ("Dr."); initials and suffixes are inside the name span.
 """
@@ -74,7 +74,7 @@ def _render(names: list[list[tuple[str, str | None]]], seps: list[str], mode: st
 
 
 def context_pools(holdout_fraction: float, rng: random.Random) -> tuple[dict, dict]:
-    """Split each shape's contexts into (train, dev) pools; dev keeps whole contexts unseen in training (BM-026)."""
+    """Split each shape's contexts into (train, dev) pools; dev keeps whole contexts unseen in training."""
     train, dev = {}, {}
     for shape in SHAPES:
         ctxs = list(CONTEXTS[shape])

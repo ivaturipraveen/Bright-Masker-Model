@@ -1,0 +1,148 @@
+# Frozen recipe used only by the builder's unit tests (minimal builds). The production recipe is train/configs/dataset.yaml.
+version: test-base
+seed: 20261207
+reference_date: 2026-12-07
+base_model: urchade/gliner_large-v2.1
+paths:
+  entities_yaml: config.yaml
+  generator_module: train/dataset/entity_templates.py
+  nemotron_train: train/data/raw/nemotron_train.parquet
+  test_sets:
+    validation_v1: tests/fixtures/validation_v1.jsonl
+    validation_100: tests/fixtures/validation_dataset.csv
+  model_config: models/pii_gliner_nvidia/gliner_config.json
+  negatives_yaml: train/dataset/data/negatives.yaml
+  out_dir: train/data/builds/test-base
+quotas:
+  single_per_entity: 600
+  min_single_fraction: 0.8
+  multi_entity_docs: 20000
+  multi_entity_min: 2
+  multi_entity_max: 5
+  long_documents: 8000
+  long_doc_parts:
+  - 3
+  - 6
+  disambiguation_per_template: 150
+  value_frame_per_entity: 120
+  nemotron_rows: 12000
+  nemotron_min_chars: 120
+  nemotron_max_chars: 1200
+  nemotron_locale: us
+negatives:
+  keyword_without_value_per_entity: 60
+  composed_sentences: 20000
+  compose_max: 3
+  mixed_pii_with_keyword: 12000
+  include_fixed_hard_negatives: true
+  min_fraction: 0.15
+  max_fraction: 0.3
+dev:
+  template_holdout_fraction: 0.15
+  nemotron_holdout_fraction: 0.05
+  min_dev_rows: 2000
+  single_per_entity_dev: 25
+guard:
+  holdout_name_entities: [person_name, first_name, last_name, physician_name, card_holder_name]   # rows naming a held-out name (engine.yaml name_holdout_fraction) are dropped, any source
+  ngram: 6
+  max_shared_ngrams: 2
+  min_value_chars: 8
+  max_dropped_fraction: 0.02
+value_frames:
+- '{value} is the {name} on file.'
+- The {name} is {value}.
+- '{name}: {value}'
+- '{name} - {value}, as confirmed by the customer.'
+- Please confirm that {value} is the correct {name}.
+- We have {value} recorded as the {name}; contact us if that is wrong.
+- Updated {name} to {value} (previously blank).
+- On the form, {name} reads {value}.
+- 'Ref: {value} ({name})'
+- 'Customer wrote: "my {name} is {value}" and asked for a callback.'
+- 'Entry #4: {name} = {value}; entry #5 pending.'
+- Verified {name} {value}, thanks.
+absent_values:
+- not provided
+- N/A
+- withheld
+- pending
+- unknown
+- to be collected later
+- on request only
+- left blank
+- see attachment
+- none
+nemotron_label_map:
+  first_name: person_name
+  last_name: person_name
+  street_address: street_address
+  city: city_name
+  state: us_state
+  postcode: zipcode
+  date_of_birth: date_of_birth
+  phone_number: phone_number
+  fax_number: fax_number
+  email: email_address
+  ssn: ssn
+  medical_record_number: medical_record_number
+  health_plan_beneficiary_number: health_plan_beneficiary_number
+  license_plate: license_plate
+  device_identifier: device_identifier
+  ipv4: ip_address
+  ipv6: ip_address
+  mac_address: device_identifier
+  company_name: organization_name
+  credit_debit_card: credit_card_number
+  cvv: card_service_code
+  pin: card_pin
+  account_number: bank_account_number
+  bank_routing_number: bank_routing_number
+  swift_bic: swift_bic_code
+  password: password
+  user_name: username
+  http_cookie: cookie_session_token
+  api_key: cookie_session_token
+  employee_id: employee_id
+  tax_id: tax_id_number
+  coordinate: precise_geolocation
+  race_ethnicity: race
+  religious_belief: religion
+nemotron_untagged_ok:
+- time
+- country
+- occupation
+- education_level
+- employment_status
+- language
+nemotron_merge_adjacent_names: true
+doc_joiners:
+- '. '
+- ' | '
+- '
+
+  '
+- '; '
+- ' '
+- ', '
+- ' -- '
+doc_prefixes:
+- ''
+- ''
+- 'Note: '
+- 'Call summary - '
+- 'Please review the following. '
+- 'Intake form
+
+  '
+- 'Email from customer:
+
+  '
+- 'FYI: '
+neg_joiners:
+- ' '
+- ' '
+- '
+
+  '
+width_limited_entities:
+- url_with_pii

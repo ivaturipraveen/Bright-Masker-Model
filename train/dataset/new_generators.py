@@ -1,5 +1,5 @@
-"""Value generators and templates for the new entities (train_v3). Same shape as ENTITY_DEFS in generate_data.py
-({"generator": callable, "templates": [...]}), but kept out of that 14,876-line file (BM-029). Randomness comes from the
+"""Value generators and templates for the new entities. Same shape as ENTITY_DEFS in entity_templates.py
+({"generator": callable, "templates": [...]}), but kept out of that 14,876-line file. Randomness comes from the
 Faker instance and random.Random handed in by the builder, so a build is deterministic."""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 from tier_b_generators import tier_b
 
-VOCAB = Path(__file__).resolve().parent / "new_vocab.yaml"
+VOCAB = Path(__file__).resolve().parent / "data" / "new_vocab.yaml"
 
 
 def build_defs(fake, rng: random.Random, ids: set[str]) -> dict[str, dict]:

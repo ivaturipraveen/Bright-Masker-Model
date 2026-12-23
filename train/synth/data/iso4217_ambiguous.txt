@@ -1,0 +1,20 @@
+# Currency codes that are also ordinary words, names or abbreviations (ALL, TOP, TRY, SOS, PHP, CAD ...).
+# The currency_amount validator accepts these only next to a money-like number (thousands groups or two decimals).
+ALL
+TOP
+TRY
+SOS
+MAD
+CUP
+PEN
+COP
+GEL
+BOB
+MOP
+DOP
+ANG
+BAM
+LAK
+AMD
+CAD
+PHP

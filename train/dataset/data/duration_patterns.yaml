@@ -1,0 +1,21 @@
+# Span filter for the training: a duration is NOT a clock time. Nemotron-PII tags "30 minutes", "2 hours", "thirty (30) days",
+# "net 30 days", "every day", "end of the day" as `time`; fine-tuning on them made the model tag durations .
+# A `time` / `time_of_day` span whose text matches drop_if and none of keep_if is removed from the row (the text stays, untagged = a hard negative).
+# Patterns are regex, searched (not anchored), case-insensitive. Measured on the Nemotron US train rows: 11,106 `time` spans, 979 hold a unit word; see tests/training/test_v3e_rows.py.
+drop_if:
+  # <number or number word> [range] [(30)] [business|working|calendar] <unit>:  "2 hours", "two hours", "thirty (30) days", "1-3 business days", "0.234 seconds", "a 45-minute"
+  - '(?i)\b(\d+(\.\d+)?(\s*-\s*\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|forty-five|sixty|ninety|half|several|few|couple)\b[\s-]*(of\s+)?(\(\d+\)\s*)?(business\s+|working\s+|calendar\s+)?(seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?)\b'
+  - '(?i)\bevery\s+(\w+\s+)?(day|week|month|year|hour|minute|morning|evening|night)s?\b'     # "every day", "every six months"
+  - '(?i)\b(per|a)\s+(day|week|month|year)\b'                                               # "10 hours per week"
+  - '(?i)\b\d+(st|nd|rd|th)\s+day\b'                                                        # "1st day"
+  - '(?i)\b(during\s+)?(business|office|working|opening)\s+hours\b'                          # "During Business Hours"
+  - '(?i)\b(end|start|beginning)\s+of\s+(the\s+)?(day|week|month|year|business)\b'           # "end of the day"
+  - '(?i)\bwithin\s+(the\s+)?(day|week|month|year)\b'
+  - '(?i)\b(each|every)\s+(day|week|month|year)\b'                                          # "1st of each month"
+  - '(?i)\bbeats\s+per\s+minute\b|\bdaylight\s+hours\b'                                    # rates and spans of daylight, not clock times
+  - '(?i)\btime\s+of\s+day\b'                                                              # the form label "Time of Day", "Preferred Time of Day for Appointments"
+keep_if:
+  - '\d\s*:\s*\d'                                                    # 19:23, 12:00 PM, 14:30:00Z
+  - '(?i)\b\d{1,2}\s*[ap]\.?\s?m\b'                                  # 3pm, 10:30am, 7 p.m.
+  - '(?i)\b\d{1,2}h\d{2}\b'                                          # 10h30
+  - '(?i)\b(quarter|half)\s+(past|to)\b|\b\w+\s+to\s+(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b'   # quarter past ten, five to eleven

@@ -1,0 +1,31 @@
+# Web / credential / genetic artifacts that the rule layer also covers; they are still model labels (no entity is excluded from training).
+url_with_pii:
+  domains: [healthcare, customer_support, it_devops, banking, government]
+  cues: ["URL with PII", "patient portal link", "personal link", "sensitive URL", "health record URL", "account recovery link", "profile URL", "appointment link", "tracking URL", "medical record URL", "prescription link", "secure portal URL"]
+  frames: ["Open {v} to view your results.", "Please log in at {v} to confirm the appointment.", "Reset link: {v}", "Patient portal: {v}", "Download the statement from {v}.", "Your personal link is {v}.", "Verify your identity at {v}.", "Account recovery URL - {v}", "See {v} for your lab report.", "Click {v} to update your details.", "Link: {v}", "Secure sign-in page: {v}", "Document shared at {v}.", "Billing portal link {v} expires tomorrow."]
+  values: ["https://<ch:portal|clinic|health|patient>.example/<ch:p|r|u>/<d:5>", "http://<ch:portal|clinic|health>.example/<ch:p|r|u>/<d:6>", "https://<ch:x|a|portal>.co/?id=<d:5>", "https://<ch:health|clinic|patient>.example/?id=<d:4>", "https://<ch:portal|clinic|health>.example/<ch:patient|account|user>/<d:5>", "https://<ch:clinic|portal>.example/r/<d:4>"]
+  styles_exclude: [log]
+cookie_session_token:
+  domains: [it_devops, banking, customer_support, healthcare]
+  cues: ["session cookie", "cookie session token", "http cookie", "JSESSIONID", "session ID cookie", "auth cookie", "Set-Cookie header", "login cookie", "PHPSESSID", "csrf token", "session identifier", "remember me cookie"]
+  frames: ["Session cookie: {v}", "The browser sent {v} with the request.", "HTTP cookie - {v}", "Set-Cookie: {v}", "Login failed because cookie {v} expired.", "Cookie header: {v}", "The session token is stored in {v}.", "Request carried auth cookie {v}.", "Session identifier - {v}", "Response header set {v}.", "Clear the cookie {v} before testing.", "The proxy logged {v}.", "Auth cookie on file: {v}", "Browser cookie {v} was reused from another device."]
+  values: ["JSESSIONID=<h:32>", "PHPSESSID=<m:24>", "sessionid=<m:24>", "connect.sid=<m:24>", "csrf_token=<m:24>", "sid=<h:32>", "<h:32>", "<m:32>", "eyJ<m:20>.<m:28>.<m:24>", "Bearer <m:32>", "sk_live_<m:24>", "ghp_<m:36>", "AKIA<A:16>"]
+  styles_exclude: [log]
+private_key:
+  domains: [it_devops, banking, customer_support]
+  cues: ["private key", "signing key", "wallet private key", "secret key material", "PGP private key", "RSA private key", "account private key", "key pair private part", "master private key", "private signing key"]
+  frames: ["Private key: {v}", "Keep the private key {v} offline.", "The signing key is {v}.", "Leaked private key - {v}", "Wallet private key {v} was exported.", "Never share this key material: {v}.", "PGP private key block {v} was pasted into the ticket.", "The backup contains private key {v}.", "Rotate the private key {v} immediately.", "Signing key on file: {v}", "An attacker obtained {v} from the repository.", "Private key fingerprint - {v}", "The script wrote {v} to disk in plaintext.", "SSH private key {v} has no passphrase."]
+  values: ["<h:64>", "0x<h:64>", "<b58:52>", "<b58:51>"]
+  styles_exclude: [log]
+database_connection_string:
+  domains: [it_devops, banking, healthcare, retail]
+  cues: ["database connection string", "connection string", "database URL", "DB connection", "DSN", "database credentials", "DSN string", "database URI", "connection URI", "database link"]
+  frames: ["Database connection string: {v}", "Use {v} to connect to the database.", "DB connection: {v}", "The app config contains {v}.", "Connection string - {v}", "DSN: {v}", "The service connected using {v}.", "Configure the client with {v}.", "Staging database URL is {v}.", "The log leaked {v}.", "Database URI {v} was committed to git.", "Set DATABASE_URL={v} in the environment.", "Credentials embedded in {v} must be rotated.", "Connection URI on file: {v}"]
+  values: ["<ch:postgres|mysql|mongodb>://<ch:app|root|svc>:<m:5>@<ch:db|db01|prod>/<ch:orders|main|hr>", "<ch:postgresql|mysql|redis>://<ch:svc|admin>:<m:6>@<ch:db|host>/<ch:main|app>", "<ch:mysql|postgres>://<ch:root|app>@<ch:localhost|db>/<ch:main|orders>", "jdbc:postgresql://<ch:db|db01>:<d:4>/<ch:hr|orders>", "jdbc:mysql://<ch:db|db01>:<d:4>/<ch:app|main>", "Server=<ch:db|db01>;Database=<ch:hr|sales>;Pwd=<m:4>;", "Host=<ch:db|db01>;Uid=<ch:app|sa>;Pwd=<m:5>;"]
+  styles_exclude: [log]
+biometric_dna:
+  domains: [healthcare, law_enforcement, government, insurance]
+  cues: ["DNA profile", "DNA sequence", "genetic information", "genetic marker", "genome sequence", "DNA sample ID", "genetic data", "DNA reference", "DNA record", "genomic data", "DNA hash", "STR profile"]
+  frames: ["DNA profile: {v}", "The DNA sequence {v} was submitted for paternity testing.", "Genetic marker panel {v} returned for screening.", "The lab uploaded DNA sample {v}.", "Genome sequence - {v}", "Their genetic data is stored as {v}.", "DNA reference {v} matched the sample.", "The match report cites DNA profile {v}.", "The biobank accepted {v}.", "DNA record {v} was updated.", "The forensic lab sequenced {v}.", "Genomic signature {v} is on file.", "Delete genetic data {v} per the request.", "STR profile {v} was matched to the suspect."]
+  values: ["<dna:24>", "<dna:16>", "DNA-<d:8>", "GM-<d:4>-BRCA1", "rs<d:7>", "GS-<d:4>-<ch:ALPHA|BETA|GAMMA>", "<ch:D3S1358|D7S820|D13S317|D16S539|D21S11|vWA|TPOX|FGA>-<d:2>", "<ch:DNA|GEN|DNAREC>-<d:8>"]
+  styles_exclude: [log]

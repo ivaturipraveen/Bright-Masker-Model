@@ -1,5 +1,5 @@
-"""Name rows for train_v3 (T2): lists, "Last, First", initials, suffixes, titles, in two labelling modes
-(full = one person_name span; parts = first_name + last_name spans). Owner decision D2, 2026-12-09: parts are first and last only.
+"""Name rows for the training data: lists, "Last, First", initials, suffixes, titles, in two labelling modes
+(full = one person_name span; parts = first_name + last_name spans). parts are first and last only.
 Run: .venv/bin/python -m pytest tests/test_name_rows.py -q"""
 import random
 import sys

@@ -1,0 +1,96 @@
+credit_card_number:
+  domains: [banking, retail]
+  cues: ["card number", "credit card number", "debit card", "card no.", "credit card", "payment card number", "PAN", "card #", "Visa card number", "Mastercard number", "full card number", "card on file", "16-digit card number", "card on account", "number on the front of the card"]
+  frames: ["Card number: {v}", "Charged to the card ending in full number {v}.", "Please enter your card number ({v}) and expiry.", "Payment with card {v} was declined.", "The customer read out the number {v} over the phone.", "Credit card - {v}", "Stored PAN {v} must be tokenized.", "Refund to card {v}.", "{@card_type} {v} was declined.", "Customer paid by {@card_type} {v}, expiry {@card_expiration_date}.", "The card {v} was used at the pharmacy.", "Never email a full card number like {v}.", "Imprinted number: {v}", "Fraud alert for card {v}.", "Please key in the 16 digits ({v}).", "Saved card {v} will be charged on the 1st.", "Her Visa {v} expires next year.", "Customer read the card number {v} aloud twice.", "PCI scan found number {v} in a log.", "Payment card on file - {v}"]
+  values: ["<fn:luhn;16;4>", "<fn:luhn;16;4;space>", "<fn:luhn;16;4;dash>", "<fn:luhn;16;51|52|53|54|55;space>", "<fn:luhn;16;51|52|53|54|55;dash>", "<fn:luhn;15;34|37;space>", "<fn:luhn;15;34|37>", "<fn:luhn;16;6011;space>", "<fn:luhn;16;2221>", "<fn:luhn;16;4;space>"]
+card_type:
+  domains: [banking, retail]
+  cues: ["card type", "card brand", "card network", "payment network", "card scheme", "type of card", "card issuer network"]
+  frames: ["Card type: {v}", "She paid with a {v} card.", "We accept {v} and cash.", "The card brand is {v}.", "Network: {v}", "A {v} was presented at the register.", "Paid with {v} ending in {@card_last4}.", "{v} {@credit_card_number} was declined.", "The {v} card {@credit_card_number} expired."]
+  values: ["<ch:Visa|Mastercard|American Express|Discover|Diners Club|JCB|UnionPay|RuPay|Maestro|Amex|visa|mastercard|Visa Gold|Mastercard World|Visa Platinum>"]
+card_last4:
+  domains: [banking, retail]
+  cues: ["last 4 digits", "last four digits", "card ending in", "ending in", "last4", "last 4 of the card", "card ending", "final four digits"]
+  frames: ["Card ending in {v}.", "Last 4 digits: {v}", "Charged to the Visa ending in {v}.", "Please confirm the last four digits ({v}).", "Payment method: card ****{v}", "The refund went to the card ending {v}.", "Paid with {@card_type} ending in {v}.", "{@card_type} card ****{v} was charged."]
+  values: ["<d:4>", "<d:4>", "<d:4>", "x<d:4>"]
+card_expiration_date:
+  domains: [banking, retail]
+  cues: ["expiry", "expiration date", "exp date", "valid thru", "expires", "card expiry", "EXP", "expiry date", "valid until", "card expiration", "good thru", "expiry (MM/YY)", "expires on", "card valid until"]
+  frames: ["Expiry: {v}", "The card expires {v}.", "Valid thru {v}", "Exp {v}", "Please update the expiration date ({v}).", "Card expiry {v} has passed.", "Expiration date - {v}", "Card good thru {v}.", "The replacement card will expire on {v}.", "Customer gave expiry {v} over the phone."]
+  styles_exclude: [log]
+  values: ["<date:%m/%Y;card_exp>", "<date:%m/%y;card_exp>", "<date:%m-%y;card_exp>", "<date:%Y-%m;card_exp>", "<date:%m %y;card_exp>", "<date:%b %Y;card_exp>"]
+card_service_code:
+  domains: [banking, retail]
+  cues: ["CVV", "CVC", "security code", "card verification value", "CVV2", "CVC2", "card security code", "service code", "3-digit code", "verification code on the back"]
+  frames: ["CVV: {v}", "Security code {v} was rejected.", "Enter the 3 digits on the back ({v}).", "Card verification value - {v}", "The CVC is {v}.", "Do not store the CVV {v} after authorization."]
+  values: ["<d:3>", "<d:3>", "<d:4>", "CVV<d:3>", "<d:3>"]
+card_track_data:
+  domains: [banking, retail]
+  cues: ["track data", "track 1 data", "track 2 data", "magstripe data", "magnetic stripe", "mag stripe dump", "track2", "swipe data"]
+  frames: ["Track 2: {v}", "The skimmer captured {v}.", "Raw swipe data: {v}", "Magstripe dump {v} was found in the log.", "Track data - {v}"]
+  values: ["%B<fn:luhn;16;4>^<faker:last_name;en_US;single>/<faker:first_name;en_US;single>^<d:4>101?", ";<fn:luhn;16;5>=<d:4><d:3><d:5>?", "%B<fn:luhn;16;4>^<faker:last_name;en_US;single>/<faker:first_name;en_US;single>^<d:7>?"]
+card_pin:
+  domains: [banking, retail]
+  cues: ["PIN", "card PIN", "personal identification number", "ATM PIN", "debit PIN", "PIN block", "pin number", "bank PIN", "secret PIN"]
+  frames: ["PIN: {v}", "Your new PIN is {v}.", "The customer entered PIN {v} incorrectly three times.", "ATM PIN - {v}", "Never share your PIN ({v}) with anyone.", "Set the card PIN to {v}."]
+  values: ["<d:4>", "<d:4>", "<d:6>", "PIN<d:4>", "<d:5>"]
+card_cryptogram:
+  domains: [banking, retail]
+  cues: ["cryptogram", "ARQC", "application cryptogram", "chip cryptogram", "EMV cryptogram", "AC", "TC cryptogram", "card cryptogram"]
+  frames: ["ARQC: {v}", "EMV tag 9F26 application cryptogram {v}.", "The chip returned cryptogram {v}.", "Cryptogram - {v}", "Transaction authorized with AC={v}."]
+  values: ["<H:16>", "AC=<H:16>", "<H:16>", "CHIP-CARD-CRYPTOGRAM-<H:8>", "DPC-<H:16>"]
+card_iin_bin:
+  domains: [banking, retail]
+  cues: ["BIN", "IIN", "issuer identification number", "bank identification number", "card BIN", "first six digits", "issuer BIN", "BIN range", "issuer number", "leading digits of the card", "first 6 digits", "IIN prefix"]
+  frames: ["BIN: {v}", "The first six digits ({v}) identify the issuer.", "Issuer identification number {v} maps to a debit product.", "Card BIN - {v}", "Blocked BIN {v} for risk review.", "Cards from issuer number {v} are routed to the debit network.", "The leading digits {v} identify the bank.", "Fraud rule: block BIN {v} for card-not-present."]
+  values: ["<d:6>", "<d:6>", "<d:8>", "<ch:4|5|3|6><d:5>", "BIN-<d:6>"]
+bank_account_number:
+  domains: [banking]
+  cues: ["account number", "bank account number", "account no.", "checking account", "savings account", "account #", "acct number", "deposit account", "beneficiary account number", "current account"]
+  frames: ["Account number: {v}", "Deposit into account {v}.", "The payroll goes to account no. {v}.", "Wire to acct {v}.", "Savings account {v} was opened last week.", "Please confirm the account number ({v}).", "Beneficiary account - {v}", "Funds were debited from {v}."]
+  values: ["<d:8>", "<d:9>", "<d:10>", "<d:12>", "ACC-<d:10>", "<d:4>-<d:4>-<d:4>", "<d:6>-<d:6>", "<d:11>", "<d:3>-<d:7>-<d:2>"]
+bank_routing_number:
+  domains: [banking]
+  cues: ["routing number", "ABA routing number", "routing no.", "RTN", "ABA number", "bank routing", "transit routing number", "routing #", "ACH routing number", "bank transit number", "ACH transit number", "wire routing number", "routing (ABA)"]
+  frames: ["Routing number: {v}", "ACH routing {v} is invalid.", "Use ABA {v} for the wire.", "The bank's routing no. is {v}.", "RTN - {v}", "Direct deposit setup requires routing number {v}.", "The check shows routing {v} in the bottom-left corner.", "Enter routing {v} and your account number to link the bank.", "Use {v} as the routing number for payroll."]
+  values: ["<fn:aba>", "<fn:aba>", "RTN-<fn:aba>", "RT<fn:aba>"]
+iban:
+  domains: [banking]
+  cues: ["IBAN", "international bank account number", "IBAN number", "beneficiary IBAN", "account IBAN", "SEPA IBAN", "IBAN code", "IBAN for the transfer", "international account number", "beneficiary IBAN", "SEPA payment account", "IBAN on the invoice", "account in IBAN format"]
+  frames: ["IBAN: {v}", "Transfer to {v}.", "Beneficiary IBAN {v} failed validation.", "Please send the payment to the following IBAN: {v}", "Refund will go to IBAN {v}.", "IBAN - {v}", "Please wire the refund to IBAN {v}.", "Beneficiary IBAN: {v}", "Our IBAN is {v}, reference the invoice number in the payment.", "SEPA direct debit mandate for account {v}.", "pls send it to my iban {v}, thx", "Payment failed: invalid IBAN {v}.", "Supplier master data - IBAN {v}, bank verified.", "The salary will be paid to {v}.", "Invoice footer: Bank details, IBAN {v}.", "Customer provided account {v} (IBAN) for the standing order."]
+  values: ["<fn:mod97_account;DE|GB|FR|ES|IT|NL|PL|SE>", "<fn:mod97_account;DE|GB|FR|ES|IT|NL|PL|SE>"]
+swift_bic_code:
+  domains: [banking]
+  cues: ["SWIFT", "BIC", "SWIFT code", "SWIFT/BIC", "BIC code", "bank identifier code", "SWIFT BIC", "swift address", "bank BIC", "receiving bank SWIFT", "correspondent bank SWIFT", "SWIFT/BIC of the beneficiary bank"]
+  frames: ["SWIFT: {v}", "BIC {v} is required for international transfers.", "Use SWIFT code {v} for the beneficiary bank.", "Bank identifier code - {v}", "The BIC for that branch is {v}.", "Please add the BIC {v} to the wire form.", "International wires need the SWIFT code ({v}).", "The correspondent bank is identified by {v}."]
+  values: ["<L:4><ch:US|GB|DE|FR|ES|IT|NL|IE|IN|MX|PL|AE><A:2>", "<L:4><ch:US|GB|DE|FR|ES|IT|NL|IE|IN|MX|PL|AE><A:2><A:3>", "<L:6><A:2>"]
+merchant_id:
+  domains: [banking, retail]
+  cues: ["merchant ID", "MID", "merchant number", "merchant account ID", "merchant code", "acquirer merchant ID", "merchant reference", "store MID"]
+  frames: ["Merchant ID: {v}", "MID {v} was suspended pending review.", "Settlement for merchant {v} is delayed.", "The merchant number is {v}.", "Merchant account - {v}", "Chargeback raised against MID {v}."]
+  values: ["MID<d:8>", "<d:10>", "<d:15>", "M-<d:7>", "MER-<d:8>", "POS-<d:8>", "<L:2>-<d:8>", "RMN-<d:8>"]
+terminal_id:
+  domains: [banking, retail]
+  cues: ["terminal ID", "TID", "terminal number", "POS terminal", "device terminal ID", "terminal reference", "EMV terminal", "payment terminal ID"]
+  frames: ["Terminal ID: {v}", "TID {v} reported a timeout.", "Swap the reader on terminal {v}.", "POS terminal - {v}", "The transaction came from terminal {v}."]
+  values: ["TID<d:8>", "<d:8>", "POS<d:8>", "T-<d:6>", "<A:8>", "TERM-<d:7>", "EMV-TERMINAL-<d:8>"]
+transaction_id:
+  domains: [banking, retail]
+  cues: ["transaction ID", "transaction number", "TXN ID", "payment ID", "transaction reference", "receipt number", "authorization ID", "order transaction", "trace ID", "payment reference", "auth code"]
+  frames: ["Transaction ID: {v}", "Payment {v} was captured.", "Refund transaction {v} is pending.", "Quote transaction reference {v} to support.", "TXN - {v}", "The charge, id {v}, appears twice.", "Authorization {v} expired."]
+  values: ["TXN-<d:9>", "txn_<m:10>", "pi_<m:24>", "ch_<m:24>", "PMT<d:17>", "sq_<m:22>", "stripe_txn_<m:10>", "<d:12>", "<A:12>", "TX<d:10>"]
+financial_amount:
+  domains: [banking, retail, insurance]
+  cues: ["amount", "total", "balance", "payment amount", "amount due", "price", "deposit", "loan amount", "transaction amount", "salary", "premium", "invoice total", "refund amount"]
+  frames: ["Amount due: {v}", "The balance is {v}.", "She transferred {v} on Monday.", "Total: {v}", "The loan of {v} was approved.", "Deposit of {v} received.", "Refund amount - {v}", "Premium is {v} per month."]
+  values: ["<fn:money>", "<fn:money>", "<fn:money>", "<num:1-9999>.<d:2> <ch:USD|EUR|GBP|CAD|AUD|NZD>"]
+bank_name:
+  domains: [banking]
+  cues: ["bank", "bank name", "issuing bank", "financial institution", "branch of", "beneficiary bank", "receiving bank", "bank of record", "lender"]
+  frames: ["Bank: {v}", "She opened an account at {v}.", "The wire goes through {v}.", "Issuing bank - {v}", "He banks with {v}.", "Funds were returned by {v}."]
+  values: ["<ch:Chase|Wells Fargo|Citi|Bank of America|Capital One|HSBC|Barclays|Santander|Deutsche Bank|BNP Paribas|ANZ|TD Bank|PNC|US Bancorp|Mizuho Bank|ING|Lloyds|Standard Chartered|Credit Suisse|State Bank of India>", "<pool:company_stem> <ch:Bank|Credit Union|Savings Bank|Trust>", "<pool:hospital_pre> <ch:National Bank|Federal Credit Union|Bank & Trust>"]
+crypto_wallet_address:
+  domains: [banking, it_devops]
+  cues: ["wallet address", "crypto wallet", "bitcoin address", "ETH address", "wallet", "deposit address", "receiving address", "BTC wallet", "Ethereum address", "send crypto to", "destination wallet", "payout address", "BTC receive address", "ETH wallet", "donation address"]
+  frames: ["Wallet address: {v}", "Send the funds to {v}.", "Deposit address {v} received 0.4 BTC.", "The scammer's wallet is {v}.", "BTC address - {v}", "Withdrawal to {v} is under review.", "Please transfer {v} to the exchange wallet.", "Cold storage address: {v}", "The ransom note demands payment to {v}.", "Paste the receiving address {v} and confirm the network.", "Token swap sent to {v} failed.", "Her Ethereum address {v} was whitelisted.", "Donations: {v}", "QR code resolves to {v}.", "Withdrawal address changed to {v} - confirm?", "Wallet {v} holds the escrow."]
+  values: ["<fn:btc>", "<fn:btc>", "<fn:eth>", "<fn:eth>", "<fn:btc>"]

@@ -10,7 +10,7 @@ import pytest
 from build_dataset import ROOT, BuildError, _model_limits, _read_nemotron, build, load_config, verify_dataset  # noqa: E402
 from dataset_core import tokenize  # noqa: E402
 
-CFG = ROOT / "train/dataset/config.yaml"
+CFG = ROOT / "tests/fixtures/dataset_recipe_base.yaml"
 SAMPLE = ROOT / "tests/fixtures/nemotron_train_sample.jsonl"
 SMALL = {"paths": {"nemotron_train": str(SAMPLE)}, "quotas": {"single_per_entity": 6, "multi_entity_docs": 300, "long_documents": 60, "disambiguation_per_template": 3, "value_frame_per_entity": 3,
                     "nemotron_rows": 150},
@@ -68,7 +68,7 @@ def test_negative_share_inside_configured_band(built):
 def test_dev_uses_templates_never_seen_in_train(built):
     _, _, train, dev = built
     shared = {r["group"] for r in train} & {r["group"] for r in dev}
-    assert all(g.startswith(("multi:", "mixed:", "longdoc:", "neg_legacy:", "nemotron:")) for g in shared)
+    assert all(g.startswith(("multi:", "mixed:", "longdoc:", "neg_fixed:", "nemotron:")) for g in shared)
 
 
 def test_no_test_text_in_training_rows(built):
@@ -81,9 +81,9 @@ def test_manifest_records_reproducibility_facts(built):
     out, m, _, _ = built
     for name, sha in m["file_sha256"].items():
         assert hashlib.sha256((out / name).read_bytes()).hexdigest() == sha
-    # a real commit is recorded inside a git checkout; "unknown" is the honest value in a plain export (BM-059)
+    # a real commit is recorded inside a git checkout; "unknown" is the honest value in a plain export
     assert (m["masker_repo"]["commit"] != "unknown") == (ROOT / ".git").exists()
-    assert "entities_config.yaml" in m["inputs_sha256"] and m["seed"]
+    assert "config.yaml" in m["inputs_sha256"] and m["seed"]
 
 
 def test_commit_is_unknown_outside_a_git_checkout(tmp_path):
@@ -135,3 +135,48 @@ def test_nemotron_parquet_and_jsonl_readers_agree(tmp_path):
     pq.write_table(table, tmp_path / "n.parquet")
     got = list(_read_nemotron(tmp_path / "n.parquet"))
     assert [g["uid"] for g in got] == [r["uid"] for r in rows] and [g["text"] for g in got] == [r["text"] for r in rows]
+
+
+# ---- per-label floor from the previous dataset version (an earlier recipe lost 17-27% of the rows of untargeted labels) ----
+def _write_prev(tmp_path, counts):
+    p = tmp_path / "train.jsonl"
+    rows = [{"spans": [[0, 1, lab]]} for lab, n in counts.items() for _ in range(n)]
+    p.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def test_floor_is_a_fraction_of_the_previous_version_per_label(tmp_path):
+    from build_dataset import floors_from_previous
+    prev = _write_prev(tmp_path, {"a": 100, "b": 10, "nv:time": 50})
+    assert floors_from_previous(prev, 0.9, ["a", "b", "c"]) == {"a": 90, "b": 9}      # c absent before: no floor; replay ids are not entities
+
+
+def test_the_floor_never_lowers_a_floor_that_already_exists(tmp_path):
+    from build_dataset import floors_from_previous
+    prev = _write_prev(tmp_path, {"a": 100})
+    assert floors_from_previous(prev, 0.5, ["a"], base={"a": 80}) == {"a": 80}
+
+
+def test_a_missing_previous_dataset_fails_the_build(tmp_path):
+    from build_dataset import BuildError, floors_from_previous
+    with pytest.raises(BuildError):
+        floors_from_previous(tmp_path / "nope.jsonl", 0.9, ["a"])
+
+
+def test_fraction_outside_zero_one_is_rejected(tmp_path):
+    from build_dataset import BuildError, floors_from_previous
+    with pytest.raises(BuildError):
+        floors_from_previous(_write_prev(tmp_path, {"a": 5}), 1.5, ["a"])
+
+
+def test_manifest_counts_distinct_values_per_entity(built):
+    """Repetition is visible per build: how many different values each entity has in train (case ignored), next to its row count."""
+    out, m, _, _ = built
+    train = [json.loads(l) for l in (out / "train.jsonl").read_text(encoding="utf-8").splitlines()]
+    seen = {}
+    for r in train:
+        for s, e, i in r["spans"]:
+            seen.setdefault(i, set()).add(r["text"][s:e].lower())
+    d = m["distinct_values_per_entity"]
+    assert all(d[i] == len(v) for i, v in seen.items() if i in d)
+    assert len(m["distinct_values_min_median_max"]) == 3

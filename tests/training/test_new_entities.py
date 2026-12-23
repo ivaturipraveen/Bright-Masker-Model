@@ -1,6 +1,6 @@
-"""The registry of new entities for train_v3 (36 = Tier A 17 + Tier B 17 + name parts 2, owner decisions 2026-12-09).
-Policy and wording live in train/dataset/new_entities.yaml; train/dataset/new_entities.py only validates and loads it.
-New entities are NOT added to the production entities_config.yaml here: that would change the labels the running masker sends to the model.
+"""The registry of new entities for the training data (36 = Tier A 17 + Tier B 17 + name parts 2.
+Policy and wording live in train/dataset/data/new_entities.yaml; train/dataset/new_entities.py only validates and loads it.
+New entities are NOT added to the production config.yaml here: that would change the labels the running masker sends to the model.
 Run: .venv/bin/python -m pytest tests/test_new_entities.py -q"""
 import sys
 from pathlib import Path
@@ -11,21 +11,22 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 from new_entities import RegistryError, load_registry  # noqa: E402
 
-REG = ROOT / "train/dataset/new_entities.yaml"
-PROD = ROOT / "entities_config.yaml"
+REG = ROOT / "train/dataset/data/new_entities.yaml"
+PROD = ROOT / "config.yaml"
 
 
 def prod_ids_and_labels():
     ents = yaml.safe_load(PROD.read_text(encoding="utf-8"))["entities"]
+    ents = [e for e in ents if not e.get("models")]      # the 105 base entities; the added ones are what this registry builds
     return {e["id"] for e in ents}, {e["gliner_label"].lower() for e in ents}
 
 
-def test_counts_match_the_owner_decision():
+def test_counts_match_the_design():
     r = load_registry(REG)
-    assert sum(e["tier"] == "A" for e in r) == 17
+    assert sum(e["tier"] == "A" for e in r) == 18      # 17 + biometric_identifier (a training-only label)
     assert sum(e["tier"] == "B" for e in r) == 17
     assert sorted(e["id"] for e in r if e["tier"] == "N") == ["first_name", "last_name"]   # D2: name parts, no middle name
-    assert len(r) == 36
+    assert len(r) == 37      # 36 + biometric_identifier
 
 
 def test_ids_and_labels_are_unique_and_do_not_collide_with_production():

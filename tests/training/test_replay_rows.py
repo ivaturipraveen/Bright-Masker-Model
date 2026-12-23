@@ -1,4 +1,4 @@
-"""Replay rows (T7): Nemotron rows kept under NVIDIA's own 55 label names so fine-tuning does not make the model forget them (D4).
+"""Replay rows: Nemotron rows kept under NVIDIA's own 55 label names so fine-tuning does not make the model forget them (D4).
 Run: .venv/bin/python -m pytest tests/test_replay_rows.py -q"""
 import json
 import sys
@@ -11,10 +11,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 from build_dataset import BuildError, build, load_config  # noqa: E402
 
-V3 = ROOT / "train/dataset/config_v3.yaml"
+V3 = ROOT / "tests/fixtures/dataset_recipe_small.yaml"
 SAMPLES = ROOT / "tests/fixtures/nemotron_tierA_sample.jsonl"
 pytestmark = pytest.mark.skipif(not SAMPLES.is_file(), reason="training sample is git-ignored and not present")
-LABELS = ROOT / "train/dataset/nvidia_labels.yaml"
+LABELS = ROOT / "train/dataset/data/nvidia_labels.yaml"
 SMALL = {"paths": {"nemotron_train": str(SAMPLES)},
          "quotas": {"single_per_entity": 6, "multi_entity_docs": 100, "long_documents": 20, "disambiguation_per_template": 3,
                     "value_frame_per_entity": 3, "nemotron_rows": 60,
@@ -25,7 +25,7 @@ SMALL = {"paths": {"nemotron_train": str(SAMPLES)},
                           "overlap": {"per_template_train": 3, "per_template_dev": 1},
                           "replay": {"rows": 250, "per_label_quota": 3, "min_rows_per_label": 0}}}
 
-# the real v3 config boosts 78 entities with mined negatives (T8); small fixtures set them all back to the test value
+# the real v3 config boosts 78 entities with mined negatives; small fixtures set them all back to the test value
 SMALL["negatives"]["keyword_without_value_overrides"] = {k: 3 for k in load_config(V3)["negatives"]["keyword_without_value_overrides"]}
 
 @pytest.fixture(scope="module")
@@ -62,7 +62,7 @@ def test_gliner_files_carry_native_label_names_next_to_our_own(built):
 
 def test_replay_does_not_change_the_105_plus_36_entity_count_and_is_reported(built):
     _, manifest, _, _ = built
-    assert manifest["entities_covered"] == manifest["entities_expected"] == 141
+    assert manifest["entities_covered"] == manifest["entities_expected"] == 142  # 141 + biometric_identifier (a training-only label): a training label only, not in the production yaml
     rp = manifest["replay"]
     assert rp["rows"]["train"] > 0 and rp["labels_covered"] >= 40 and rp["labels_expected"] == 55
 

@@ -1,5 +1,5 @@
-"""Overlap rows (T6): confusable neighbours (date vs date of birth, national vs state id, token kinds) and names inside identifiers
-(BM-064). Spec is data (train/dataset/new_overlap.yaml). Run: .venv/bin/python -m pytest tests/test_overlap_rows.py -q"""
+"""Overlap rows: confusable neighbours (date vs date of birth, national vs state id, token kinds) and names inside identifiers
+. Spec is data (train/dataset/data/new_overlap.yaml). Run: .venv/bin/python -m pytest tests/test_overlap_rows.py -q"""
 import json
 import random
 import re
@@ -16,12 +16,12 @@ from build_dataset import build, load_config  # noqa: E402
 from new_entities import load_registry  # noqa: E402
 from overlap_rows import OverlapError, load_overlap, named_generators  # noqa: E402
 
-SPEC = ROOT / "train/dataset/new_overlap.yaml"
-V3 = ROOT / "train/dataset/config_v3.yaml"
+SPEC = ROOT / "train/dataset/data/new_overlap.yaml"
+V3 = ROOT / "tests/fixtures/dataset_recipe_small.yaml"
 SAMPLES = ROOT / "tests/fixtures/nemotron_tierA_sample.jsonl"
 pytestmark = pytest.mark.skipif(not SAMPLES.is_file(), reason="training sample is git-ignored and not present")
-PROD = {e["id"] for e in yaml.safe_load((ROOT / "entities_config.yaml").read_text())["entities"]}
-KNOWN = PROD | {e["id"] for e in load_registry(ROOT / "train/dataset/new_entities.yaml")}
+PROD = {e["id"] for e in yaml.safe_load((ROOT / "config.yaml").read_text())["entities"]}
+KNOWN = PROD | {e["id"] for e in load_registry(ROOT / "train/dataset/data/new_entities.yaml")}
 
 
 def test_spec_loads_and_every_entity_id_is_known():
@@ -72,7 +72,7 @@ SMALL = {"paths": {"nemotron_train": str(SAMPLES)},
          "new_entities": {"min_train_rows": 5, "nemotron_per_label_quota": 12, "name_rows": {"train": 100, "dev": 20},
                           "overlap": {"per_template_train": 6, "per_template_dev": 2}, "replay": {"rows": 0}}}
 
-# the real v3 config boosts 78 entities with mined negatives (T8); small fixtures set them all back to the test value
+# the real v3 config boosts 78 entities with mined negatives; small fixtures set them all back to the test value
 SMALL["negatives"]["keyword_without_value_overrides"] = {k: 3 for k in load_config(V3)["negatives"]["keyword_without_value_overrides"]}
 
 @pytest.fixture(scope="module")
@@ -121,7 +121,7 @@ def test_overlap_can_be_switched_off_in_config(tmp_path):
 
 
 def test_keyword_negative_override_adds_rows_for_that_entity_only(tmp_path):
-    """T8: entities the model falsely fires on (mined) get more 'keyword present, value absent' negatives, via config data."""
+    """entities the model falsely fires on (mined) get more 'keyword present, value absent' negatives, via config data."""
     base = json.loads(json.dumps(SMALL))
     base["new_entities"]["overlap"] = {"per_template_train": 0, "per_template_dev": 0}
     plain, boosted = tmp_path / "a", tmp_path / "b"

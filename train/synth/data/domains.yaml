@@ -1,0 +1,219 @@
+# Domains. leads = untagged filler sentences (value-DSL patterns, so some hold look-alike numbers that are not PII); kv_fields = [Key, pool] untagged
+# filler fields for forms/JSON/CSV; pools override global pools for this domain. w = sampling weight.
+healthcare:
+  pools:
+    subject: ["Discharge paperwork", "Lab results available", "Appointment reminder", "Referral update", "Prior authorization needed", "Chart correction", "Pharmacy refill request"]
+    team: ["Patient Services", "Medical Records", "Nursing Station", "Billing Office", "Admissions Desk"]
+    topic: ["ward round", "discharge planning", "clinic roster", "case conference", "medication review"]
+    form_title: ["Patient Registration", "Admission Form", "Intake Questionnaire", "Referral Form", "Consent Record"]
+    visit_type: [Outpatient, Inpatient, Emergency, Follow-up, Telehealth, Pre-op]
+    next_step: ["schedule a follow-up visit", "send the referral", "review at the next ward round", "order repeat labs", "notify the care team"]
+  leads:
+    - "The patient was seen in clinic today for a routine visit."
+    - "Please review the latest discharge summary before rounds."
+    - "Lab order <d:6> was released to the ward this morning."
+    - "The ward census shows <num:12-40> occupied beds."
+    - "Transport has been arranged for the afternoon."
+    - "Vitals were stable and the patient was comfortable overnight."
+    - "Software release <ch:v2.4.1|v3.0.2|v1.9.7> of the scheduling tool is now live."
+    - "The pharmacy confirmed the formulary substitution."
+  kv_fields: [["Department", "dept"], ["Visit type", "visit_type"], ["Location", "room"], ["Status", "status"]]
+banking:
+  pools:
+    subject: ["Account update", "Statement ready", "Payment confirmation", "Transfer request", "Dispute received", "Card replacement", "Loan documents"]
+    team: ["Retail Banking", "Card Services", "Fraud Desk", "Loan Operations", "Treasury Team"]
+    topic: ["fraud review", "KYC refresh", "loan committee", "card dispute", "reconciliation"]
+    form_title: ["Account Opening Form", "Wire Transfer Request", "Card Application", "KYC Update", "Direct Debit Mandate"]
+    product: ["Savings", "Checking", "Business account", "Credit card", "Mortgage", "Personal loan"]
+    next_step: ["freeze the card", "issue a replacement", "release the wire", "close the dispute", "request proof of address"]
+  leads:
+    - "Your monthly statement is now available online."
+    - "We received your request and the transaction is pending review."
+    - "Batch job <d:5> reconciled <num:100-9999> entries overnight."
+    - "The standing order was set up last quarter."
+    - "Please note our branch hours change next week."
+    - "Dispute reference <ch:DSP|CLM|RFD>-<d:6> has been opened."
+    - "Core banking release <ch:v8.2|v9.0|v7.7>.<d:1> is scheduled for the weekend."
+  kv_fields: [["Product", "product"], ["Branch code", "product_code"], ["Channel", "channel"], ["Status", "status"]]
+insurance:
+  pools:
+    subject: ["Claim status", "Policy renewal", "Coverage confirmation", "Documents required for your claim", "Premium notice", "Adjuster assigned"]
+    team: ["Claims Department", "Underwriting", "Policy Services", "Member Services"]
+    topic: ["claims triage", "renewal review", "underwriting committee", "subrogation review"]
+    form_title: ["Claim Form", "Policy Application", "Beneficiary Change", "Coverage Verification", "Proof of Loss"]
+    next_step: ["assign an adjuster", "request the police report", "issue the payment", "send the renewal offer", "review the coverage"]
+  leads:
+    - "Thank you for submitting your claim; it is now under review."
+    - "Your coverage period renews automatically unless cancelled."
+    - "The deductible for this plan year has not yet been met."
+    - "Endorsement <ch:END|RDR>-<d:5> was filed with the carrier."
+    - "An adjuster visit is planned within <num:2-10> business days."
+    - "Premium notices go out on the first of each month."
+  kv_fields: [["Coverage", "product"], ["Plan year", "version_no"], ["Channel", "channel"], ["Status", "status"]]
+hr:
+  pools:
+    subject: ["Onboarding checklist", "Payroll change", "Offer letter details", "Benefits enrollment", "Exit paperwork", "Performance review schedule", "Reference check"]
+    team: ["People Operations", "HR Service Desk", "Payroll Team", "Talent Acquisition"]
+    topic: ["headcount planning", "annual reviews", "benefits open enrollment", "new hire orientation", "offboarding"]
+    form_title: ["New Hire Form", "Employee Record", "Payroll Update", "Exit Checklist", "Benefits Election"]
+    next_step: ["send the offer letter", "complete background check", "update payroll", "schedule orientation", "collect signed forms"]
+  leads:
+    - "Welcome to the team; here are the details for your first week."
+    - "Open enrollment closes at the end of the month."
+    - "Requisition <d:5> for the open role is still active."
+    - "HR system release <ch:v4.1|v5.2|v3.8>.<d:1> changes the leave workflow."
+    - "Orientation is held every second Monday in Room <num:100-400>."
+    - "Managers should complete reviews before the deadline."
+  kv_fields: [["Department", "dept"], ["Location", "room"], ["Channel", "channel"], ["Status", "status"]]
+legal:
+  pools:
+    subject: ["Matter update", "Filing deadline", "Engagement letter", "Discovery request", "Settlement conference", "Court notice"]
+    team: ["Litigation Support", "Clerk's Office", "Legal Operations", "Records Room"]
+    topic: ["case strategy", "deposition prep", "discovery plan", "settlement talks", "hearing preparation"]
+    form_title: ["Intake Sheet", "Case Information", "Notice of Appearance", "Client Questionnaire", "Filing Cover Sheet"]
+    next_step: ["file the motion", "serve the notice", "prepare the exhibits", "calendar the hearing", "send the engagement letter"]
+  leads:
+    - "The hearing has been continued to a later date."
+    - "Counsel reviewed the draft and requested several edits."
+    - "Exhibit <L:1>-<num:1-40> was admitted without objection."
+    - "Matter <d:4>-<d:4> remains open pending discovery."
+    - "The filing was accepted by the electronic system."
+    - "The court's order was circulated to all parties."
+  kv_fields: [["Division", "dept"], ["Courtroom", "room"], ["Channel", "channel"], ["Status", "status"]]
+telecom:
+  pools:
+    subject: ["Service order confirmation", "Plan change", "Billing question", "Number port request", "Outage notification", "SIM replacement"]
+    team: ["Customer Care", "Activations", "Technical Support", "Billing Disputes"]
+    topic: ["network outage", "plan migration", "roaming issues", "porting backlog", "device upgrades"]
+    form_title: ["Service Activation", "Port-In Request", "Plan Change Form", "SIM Swap Request", "Line Add Form"]
+    plan: ["Unlimited", "Prepaid 10GB", "Family share", "Business 5G", "Basic talk"]
+    next_step: ["activate the line", "confirm the port date", "ship the SIM", "credit the account", "reboot the modem"]
+  leads:
+    - "Your service order has been received and scheduled."
+    - "A planned maintenance window affects some customers tonight."
+    - "Ticket <d:7> was opened for the intermittent signal drops."
+    - "Firmware <ch:v2.1|v3.4|v1.8>.<d:1> is rolling out to modems."
+    - "The promotion ends on the last day of the month."
+    - "The technician confirmed the line is active."
+  kv_fields: [["Plan", "plan"], ["Channel", "channel"], ["Region code", "product_code"], ["Status", "status"]]
+retail:
+  pools:
+    subject: ["Your order has shipped", "Return authorization", "Order confirmation", "Back in stock", "Delivery update", "Refund processed"]
+    team: ["Online Store Support", "Fulfilment Team", "Returns Desk", "Store Operations"]
+    topic: ["holiday inventory", "returns policy", "carrier delays", "loyalty program", "price changes"]
+    form_title: ["Order Form", "Return Request", "Shipping Details", "Loyalty Sign-up", "Warranty Registration"]
+    next_step: ["ship the replacement", "issue the refund", "update the tracking page", "restock the item", "contact the carrier"]
+  leads:
+    - "Your order <d:8> is being prepared at the warehouse."
+    - "Item <A:2>-<d:5> is back in stock in several sizes."
+    - "Standard delivery takes <num:3-7> business days."
+    - "The return window is <num:14-60> days from delivery."
+    - "Promo code <L:4><d:2> expires at midnight."
+    - "App version <ch:v5.2|v6.0|v4.9>.<d:1> improves checkout."
+  kv_fields: [["Order", "order_no"], ["Items", "quantity"], ["Channel", "channel"], ["Status", "status"]]
+government:
+  pools:
+    subject: ["Application received", "Permit status", "Benefit eligibility", "Document verification", "Appointment at the service center", "Notice of decision"]
+    team: ["Citizen Services", "Licensing Office", "Benefits Administration", "Records Division"]
+    topic: ["permit backlog", "eligibility review", "service counter hours", "records requests", "audit follow-up"]
+    form_title: ["Application for Services", "Permit Application", "Records Request", "Benefit Claim", "Change of Details"]
+    next_step: ["verify the documents", "issue the permit", "schedule an interview", "mail the decision", "refer to the caseworker"]
+  leads:
+    - "Your application is being processed in the order received."
+    - "Processing times vary and can take several weeks."
+    - "Form <L:2>-<d:3> must be filed in person at the counter."
+    - "The office is closed on public holidays."
+    - "Notice <d:6> was mailed to the address on file."
+    - "A caseworker will contact you if more information is needed."
+  kv_fields: [["Office", "dept"], ["Channel", "channel"], ["Reference", "order_no"], ["Status", "status"]]
+education:
+  pools:
+    subject: ["Enrollment confirmation", "Transcript request", "Course registration", "Financial aid update", "Graduation checklist", "Advising appointment"]
+    team: ["Registrar's Office", "Admissions", "Student Services", "Financial Aid Office"]
+    topic: ["course scheduling", "academic standing", "orientation week", "scholarship awards", "exam timetable"]
+    form_title: ["Enrollment Form", "Transcript Request", "Scholarship Application", "Housing Application", "Course Add/Drop"]
+    next_step: ["send the transcript", "confirm the enrollment", "update the aid package", "schedule an advising visit", "release the hold"]
+  leads:
+    - "Registration for the next term opens on Monday."
+    - "Please bring a photo ID to the advising appointment."
+    - "Course <L:3> <num:100-499> is full; you have been added to the waitlist."
+    - "The deadline to drop without a penalty is approaching."
+    - "Learning platform release <ch:v3.7|v4.0|v2.9>.<d:1> was installed."
+    - "Grades are posted after the department review."
+  kv_fields: [["Department", "dept"], ["Room", "room"], ["Channel", "channel"], ["Status", "status"]]
+travel:
+  pools:
+    subject: ["Booking confirmation", "Itinerary change", "Check-in reminder", "Visa documents", "Boarding information", "Reservation modified"]
+    team: ["Reservations", "Guest Services", "Airline Support", "Travel Desk"]
+    topic: ["group booking", "seasonal fares", "delays and rebooking", "visa processing", "airport transfers"]
+    form_title: ["Booking Form", "Traveler Details", "Check-in Form", "Visa Application Summary", "Hotel Registration"]
+    next_step: ["send the e-ticket", "confirm the transfer", "rebook the connection", "upgrade the room", "hold the fare"]
+  leads:
+    - "Your trip is confirmed and the itinerary is attached."
+    - "Online check-in opens <num:24-48> hours before departure."
+    - "Gate <L:1><num:1-60> may change; please check the screens."
+    - "The shuttle runs every <num:10-30> minutes."
+    - "Fare class <L:1> allows one free change."
+    - "Booking engine release <ch:v7.3|v8.1|v6.6>.<d:1> is live."
+  kv_fields: [["Cabin", "travel_class"], ["Channel", "channel"], ["Room", "room"], ["Status", "status"]]
+it_devops:
+  pools:
+    subject: ["Deployment notice", "Access request", "Incident follow-up", "Credential rotation", "Maintenance window", "Alert triggered"]
+    team: ["Platform Team", "IT Service Desk", "SRE", "Security Operations"]
+    topic: ["incident review", "on-call handover", "release planning", "access review", "capacity planning"]
+    form_title: ["Access Request", "Change Request", "Incident Report", "Service Account Setup", "Onboarding Checklist"]
+    next_step: ["rotate the credentials", "redeploy the service", "update the runbook", "close the alert", "grant the access"]
+  leads:
+    - "Deployment <d:5> finished successfully on all nodes."
+    - "The pipeline for release <ch:v1.12|v2.3|v3.0>.<d:1> is green."
+    - "Commit <h:7> was merged into the main branch."
+    - "CPU usage peaked at <num:70-99> percent during the batch."
+    - "The on-call engineer acknowledged the alert."
+    - "Build <d:4> failed unit tests in the integration stage."
+  kv_fields: [["Service", "svc"], ["Environment", "env_name"], ["Severity", "priority"], ["Status", "status"]]
+customer_support:
+  pools:
+    subject: ["Re: your support request", "We are looking into your issue", "Verification needed", "Account locked", "Troubleshooting steps", "Case closed"]
+    team: ["Support Team", "Customer Success", "Tier 2 Support", "Help Desk"]
+    topic: ["escalations", "CSAT results", "queue backlog", "macro updates", "knowledge base gaps"]
+    form_title: ["Support Request", "Callback Request", "Account Recovery", "Feedback Form", "Verification Checklist"]
+    next_step: ["send the reset link", "escalate to tier 2", "call the customer back", "close the case", "update the knowledge base"]
+  leads:
+    - "Thanks for contacting us; we are happy to help."
+    - "I understand how frustrating this must be."
+    - "Case <d:7> has been assigned to a specialist."
+    - "For security we need to verify a few details first."
+    - "App version <ch:v4.3|v5.1|v3.9>.<d:1> contains the fix."
+    - "The average wait time today is <num:2-15> minutes."
+  kv_fields: [["Queue", "dept"], ["Channel", "channel"], ["Priority", "priority"], ["Status", "status"]]
+law_enforcement:
+  w: 1
+  pools:
+    subject: ["Incident report filed", "Warrant service", "Records request", "Case update", "Booking notification", "Property report"]
+    team: ["Records Bureau", "Patrol Division", "Detective Unit", "Dispatch Center"]
+    topic: ["shift briefing", "case review", "evidence log", "records audit", "warrant returns"]
+    form_title: ["Incident Report", "Booking Sheet", "Property Report", "Records Request", "Supervision Record"]
+    next_step: ["forward to the detective unit", "file with the court", "update the record", "notify the supervising officer", "log the property"]
+  leads:
+    - "The responding officer arrived on scene at the reported time."
+    - "The report was reviewed and approved by the shift supervisor."
+    - "Unit <num:100-999> was dispatched to the call."
+    - "The subject was cooperative throughout the contact."
+    - "Evidence tag <L:1>-<d:5> was logged into the property room."
+    - "Dispatch software release <ch:v4.0|v4.1|v3.5>.<d:1> is installed."
+  kv_fields: [["Division", "dept"], ["Unit", "short_count"], ["Channel", "channel"], ["Status", "status"]]
+transportation:
+  pools:
+    subject: ["Fare dispute", "Vehicle registration renewal", "Citation notice", "Transit pass update", "Lost property", "Driver record request"]
+    team: ["Transit Customer Service", "Motor Vehicle Office", "Fleet Operations", "Parking Services"]
+    topic: ["route changes", "fleet maintenance", "fare policy", "driver scheduling", "parking enforcement"]
+    form_title: ["Vehicle Registration", "Citation Appeal", "Transit Pass Application", "Employee Badge Request", "Driver Record Request"]
+    next_step: ["renew the registration", "send the replacement badge", "review the citation", "update the pass", "refer to fleet operations"]
+  leads:
+    - "Service on several routes was delayed this morning."
+    - "The renewal notice was mailed to the owner of record."
+    - "Route <L:1><num:1-90> has a revised timetable from Monday."
+    - "Fare gates were serviced overnight on <num:2-9> stations."
+    - "Bus <num:1000-4999> returned to the depot for inspection."
+    - "Fleet system release <ch:v2.6|v3.1|v2.2>.<d:1> is installed."
+  kv_fields: [["Division", "dept"], ["Route", "short_count"], ["Channel", "channel"], ["Status", "status"]]

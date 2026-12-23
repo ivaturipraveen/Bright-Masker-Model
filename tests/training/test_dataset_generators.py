@@ -1,4 +1,4 @@
-"""Generated dates must be relative to a fixed reference date, not to the day the build runs (BM-036):
+"""Generated dates must be relative to a fixed reference date, not to the day the build runs:
 otherwise the same seed gives different data on different days and a dataset cannot be reproduced."""
 import importlib.util
 from datetime import date
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-SPEC = importlib.util.spec_from_file_location("gen_data_under_test", Path(__file__).resolve().parents[2] / "train" / "generate_data.py")
+SPEC = importlib.util.spec_from_file_location("gen_data_under_test", Path(__file__).resolve().parents[2] / "train" / "dataset" / "entity_templates.py")
 gd = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gd)
 

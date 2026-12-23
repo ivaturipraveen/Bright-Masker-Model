@@ -1,0 +1,148 @@
+# People: names, demographics, contact details, location. cues = keyword phrases (used with shared forms and as form/JSON/CSV keys);
+# frames = full sentences with {v}; values = value patterns (see values.py). domains = where the entity naturally appears.
+first_name:
+  cues: ["first name", "given name", "forename", "first", "firstname", "preferred name", "nickname", "legal first name", "customer first name", "patient first name", "student first name", "guardian first name", "known as", "goes by", "name (first)", "name on badge", "given name(s)", "first name (legal)", "preferred first name", "how should we address you"]
+  frames: ["Hi {v}, thanks for reaching out.", "Hello {v},", "Call {v} back after lunch.", "{v} will join the standup.", "Thanks, {v}!", "Her given name is {v}.", "Everyone calls him {v}.", "Ask {v} about the schedule.", "Happy birthday, {v}!", "Cc: {v}", "I spoke with {v} this morning about the delay.", "Please tell {v} the package arrived.", "Is {v} in today?", "Welcome aboard, {v}.", "{v} said the invoice was already paid.", "Attendees: {v}, {@first}, {@first}", "Dear {v},", "Thanks for waiting, {v}.", "Good morning, {v}! How can I help?", "Please sign here, {v}.", "Is {v} the one who called earlier?", "Hello {v}, your appointment is confirmed.", "Give {v} a call when you land.", "Her baby, {v}, was born in May.", "Student {v} was absent on Monday.", "Your agent today is {v}.", "Name tag: {v}"]
+  values: ["<faker:first_name;;single>", "<faker:first_name;;single>", "<faker:first_name;en_US|en_GB;single>"]
+  case_variants: {upper: 0.04, lower: 0.03}
+last_name:
+  cues: ["last name", "surname", "family name", "lastname", "last", "name (last)", "customer surname", "patient last name", "student surname", "guardian surname", "account holder surname", "family name on passport", "surname on file", "surname (family name)", "last name (as on ID)", "father's surname", "legal surname", "name - last"]
+  frames: ["Mr. {v} will see you now.", "Mrs. {v} called twice about the invoice.", "Ms. {v} confirmed the appointment.", "The {v} family has been notified.", "Counsel for {v} objected to the exhibit.", "Dear Dr. {v},", "Dear Mr. {v},", "{@first} {v} signed the log.", "{v}, {@first} (see the attached form).", "Please ask Mr. {v} to sign here.", "Prof. {v} will deliver the lecture.", "{@first} {v} joined the team in March.", "Roster: {@first} {v}, {@first} {@last}", "Regards, {@first} {v}", "Present: {@first} {v}", "Prepared for Ms. {v}.", "Officer {v} responded.", "Attn: Mr. {v}", "Judge {v} presiding.", "Name on the door: Dr. {v}.", "Please address the letter to the {v} household.", "Ask for Mr. {v} at the front desk.", "Customer {@first} {v} wrote in again.", "{v} v. State, decided last term.", "Surname {v}, given name {@first}.", "Signed, {@first} {v}", "Contact {@first} {v} for access.", "The patient, Mrs. {v}, is allergic to penicillin.", "In memory of the late {@first} {v}."]
+  values: ["<faker:last_name;;single>", "<faker:last_name;;single>", "<faker:last_name;en_US|en_GB;single>"]
+  case_variants: {upper: 0.05, lower: 0.02}
+physician_name:
+  domains: [healthcare, insurance]
+  cues: ["physician", "attending physician", "primary care provider", "referring doctor", "treating physician", "surgeon", "doctor", "PCP", "provider name", "ordering provider", "consulting physician", "attending", "rendering provider", "cardiologist", "radiologist"]
+  frames: ["The patient was seen by Dr. {v} this morning.", "Referred by Dr. {v} for further evaluation.", "Dr. {v} reviewed the scan and signed the report.", "Please forward the results to Dr. {v}.", "Dr. {v} will perform the procedure on Thursday.", "Ordering provider: Dr. {v}", "Signed electronically by {v}, MD.", "Per Dr. {v}, hold the dose until labs return.", "Discharge approved by Dr. {v}.", "I consulted {v}, the attending, about the plan."]
+  values: ["<faker:first_name;;single> <faker:last_name;;single>", "<faker:first_name;;single> <faker:last_name;;single>", "<faker:first_name;en_IN;single> <faker:last_name;en_IN;single>"]
+card_holder_name:
+  domains: [banking, retail]
+  cues: ["cardholder name", "name on card", "card holder", "cardholder", "name as it appears on the card", "embossed name", "card owner", "name on credit card", "billing name", "payer name", "account holder name on card"]
+  frames: ["The card is issued to {v}.", "Charge to the card of {v}.", "Authorized cardholder: {v}", "Name on the card reads {v}.", "Payment declined for cardholder {v}.", "The embossed name {v} does not match the billing profile.", "Please confirm that {v} is the cardholder.", "Cardholder {v} disputed the transaction."]
+  values: ["<faker:first_name;;single> <faker:last_name;;single>", "<faker:first_name;;single> <faker:last_name;;single>", "<faker:first_name;;single> <faker:last_name;;single>"]
+  case_variants: {upper: 0.25}
+date_of_birth:
+  domains: [healthcare, banking, government, insurance, hr, education]
+  cues: ["date of birth", "DOB", "birth date", "birthdate", "born on", "D.O.B.", "date born", "patient DOB", "member date of birth", "applicant DOB", "birthday", "DoB on file", "date of birth (DD/MM/YYYY)", "date of birth on file", "birth date (as printed)", "DOB (verified)"]
+  frames: ["Date of birth: {v}", "DOB {v}", "The patient (DOB {v}) was admitted overnight.", "She was born on {v}.", "Please verify your date of birth, {v}, to continue.", "Applicant born {v}.", "Identity check passed: DOB {v} matches the record.", "Birthday: {v}", "Member DOB - {v}", "(DOB: {v})", "Customer's date of birth is {v}; address unchanged.", "Verified DOB {v} and last four of the SSN.", "Birthdate on the license: {v}.", "DOB listed as {v}; please confirm.", "Born {v}, in the county hospital.", "Our records show {v} as your birthday.", "The child, born {v}, is due for vaccines.", "Applicant must be 18 on or before {v}.", "Match found: same name and DOB {v}.", "D.O.B.: {v}", "Date of birth (MM/DD/YYYY): {v}", "I was born on {v}."]
+  styles_exclude: [log]
+  values: ["<date:%m/%d/%Y;dob>", "<date:%Y-%m-%d;dob>", "<date:%d/%m/%Y;dob>", "<date:%B %d, %Y;dob>", "<date:%d %b %Y;dob>", "<date:%d.%m.%Y;dob>", "<date:%m-%d-%y;dob>", "<date:%b %d, %Y;dob>", "<date:%d-%m-%Y;dob>", "<date:%Y%m%d;dob>"]
+age_value:
+  cues: ["age", "patient age", "age at admission", "aged", "years old", "applicant age", "age of the subject", "age group", "age in years", "current age"]
+  frames: ["The patient is a {v} year old with chest pain.", "She is {v} years old.", "Age: {v}", "Subject aged {v} at the time.", "The applicant, aged {v}, declined coverage.", "A {v} year old male presented to the clinic.", "He turned {v} last month.", "Customers aged {v} qualify for the offer.", "Age at admission: {v} years."]
+  values: ["<num:1-99>", "<num:18-95>", "<num:2-89>", "<num:18-70> years", "<num:60-99>", "<num:1-17>"]
+gender_identity:
+  cues: ["gender", "sex", "gender identity", "patient gender", "sex assigned at birth", "M/F", "gender marker", "self-reported gender", "preferred pronouns"]
+  frames: ["Gender: {v}", "The patient identifies as {v}.", "Sex: {v}", "She selected {v} on the intake form.", "Gender marker on the ID is {v}.", "The respondent is {v}, aged 34.", "Self-reported gender: {v}"]
+  values: ["<ch:male|female|non-binary|Male|Female|Non-binary|M|F|man|woman|transgender woman|transgender man|genderqueer|agender|Other>"]
+marital_status:
+  cues: ["marital status", "civil status", "relationship status", "family status", "status (marital)", "marital state"]
+  frames: ["Marital status: {v}", "On the form she ticked {v}.", "The applicant is {v}.", "He reported being {v} at the last visit.", "Civil status - {v}", "For tax purposes the filer is {v}."]
+  values: ["<ch:single|married|divorced|widowed|separated|Single|Married|Divorced|Widowed|domestic partnership|in a domestic partnership|civil union|never married|legally separated>"]
+language_spoken:
+  cues: ["language", "preferred language", "primary language", "language spoken", "spoken language", "native language", "mother tongue", "interpreter language", "languages"]
+  frames: ["Preferred language: {v}", "The patient speaks {v} at home and needs an interpreter.", "Interpreter requested for {v}.", "Primary language is {v}.", "She is fluent in {v} and English.", "Please send documents in {v}."]
+  values: ["<ch:Spanish|French|German|Mandarin|Cantonese|Hindi|Arabic|Portuguese|Russian|Tagalog|Vietnamese|Korean|Italian|Polish|Urdu|Bengali|Swahili|Turkish|Punjabi|Japanese|Tamil|Telugu|Dutch|Greek>"]
+country_name:
+  cues: ["country", "country of residence", "nationality", "country of citizenship", "country of origin", "home country", "issuing country", "destination country", "country name", "shipping country"]
+  frames: ["Country: {v}", "The shipment is headed to {v}.", "She relocated to {v} in 2019.", "Issuing country: {v}", "Resident of {v}.", "Ships to {v} within five business days.", "He holds citizenship in {v}."]
+  values: ["<faker:country;en_US>", "<faker:country;en_GB>", "<ch:United States|Canada|India|Germany|France|Brazil|Mexico|Japan|Australia|Spain|Italy|Nigeria|Kenya|Poland|Sweden|Netherlands|Ireland|Singapore>"]
+county_name:
+  cues: ["county", "county of residence", "county name", "parish", "borough", "county of the incident", "jurisdiction county", "district county"]
+  frames: ["County: {v}", "She lives in {v} County.", "The incident occurred in {v} County.", "Filed with the clerk of {v} County.", "Jurisdiction: {v}", "Property located in {v} County."]
+  values: ["<ch:Cook|Harris|Maricopa|Orange|Kings|Dallas|Wayne|Clark|Travis|King|Miami-Dade|Suffolk|Hennepin|Fulton|Franklin|Jefferson|Marin|Alameda|Lancaster|Essex>", "<faker:last_name;en_US;single>"]
+city_name:
+  domains: [government, travel, retail, banking]
+  cues: ["city", "town", "city of residence", "billing city", "shipping city", "mailing city", "municipality", "city/town", "home city"]
+  frames: ["City: {v}", "She lives in {v} with her two children.", "Shipping to {v} next week.", "Billing city is {v}.", "The branch in {v} will process it.", "He commutes from {v} every day.", "Moved to {v} last spring."]
+  values: ["<faker:city;en_US>", "<faker:city;en_GB>", "<faker:city;en_CA|en_AU>", "<faker:city;de_DE|fr_FR|es_ES|it_IT|nl_NL>", "<faker:city;en_IN>"]
+us_state:
+  cues: ["state", "state of residence", "US state", "billing state", "state/province", "state code", "mailing state", "home state"]
+  frames: ["State: {v}", "Licensed to practice in {v}.", "She moved to {v} last year.", "The plant in {v} was closed.", "Residency state - {v}", "Registered in the state of {v}."]
+  values: ["<faker:state;en_US>", "<faker:state_abbr;en_US>", "<ch:CA|NY|TX|FL|WA|IL|PA|OH|GA|NC|MI|NJ|VA|AZ|MA|CO|OR>"]
+zipcode:
+  cues: ["ZIP code", "zip", "postal code", "postcode", "ZIP", "zip code", "mailing zip", "PIN code", "billing zip", "postal/ZIP code"]
+  frames: ["ZIP: {v}", "Delivery to ZIP {v} takes two days.", "Postal code {v} is outside our service area.", "Postcode: {v}", "Billing ZIP code {v} did not match the card.", "She lives in the {v} area."]
+  values: ["<d:5>", "<d:5>-<d:4>", "<faker:postcode;en_GB>", "<faker:postcode;en_CA>", "<d:6>", "<faker:postcode;de_DE>", "<faker:postcode;fr_FR>", "<d:5>"]
+street_address:
+  cues: ["address", "street address", "home address", "mailing address", "billing address", "shipping address", "residential address", "address line 1", "delivery address", "address on file", "current address", "service address", "street", "physical address", "pickup address", "registered address", "address (street)"]
+  frames: ["Home address: {v}", "Ship to {v}.", "The patient lives at {v}.", "Mail the notice to {v}.", "Please deliver to {v} before noon.", "Proof of address: {v}", "Moved from {v} in June.", "Billing address {v} does not match the card issuer's record.", "The incident occurred at {v}.", "Return address: {v}", "Meet at {v} at 9am.", "Residence: {v}", "The package was left at {v}.", "Send the check to {v}, attention accounts.", "Her old address, {v}, is no longer valid.", "Visit us at {v}.", "Pick-up location: {v}.", "He lives at {v} with his sister.", "Address line: {v}", "The delivery to {v} was refused.", "Service call at {v} scheduled for Tuesday."]
+  values: ["<faker:street_address;en_US>", "<faker:street_address;en_US>", "<faker:street_address;en_GB>", "<faker:street_address;en_CA|en_AU>", "<faker:street_address;en_IN>", "<faker:street_address;de_DE>", "<faker:street_address;fr_FR>", "<faker:street_address;es_ES>", "<num:1-9999> <faker:street_name;en_US>", "<faker:street_address;en_US>, Apt <num:1-40><L:1>"]
+precise_geolocation:
+  cues: ["GPS", "GPS coordinates", "coordinates", "geolocation", "lat/long", "latitude and longitude", "location fix", "last known position", "geotag", "device location"]
+  frames: ["Last known position: {v}", "GPS coordinates {v} were logged at {@time_of_day}.", "The phone pinged at {v}.", "Geotag: {v}", "Photo taken at {v}.", "Dispatch sent a unit to {v}."]
+  values: ["<fn:latlon>", "<fn:latlon>"]
+phone_number:
+  cues: ["phone", "phone number", "telephone", "mobile", "cell", "mobile number", "contact number", "tel", "home phone", "work phone", "cell phone", "callback number", "phone no.", "contact phone", "whatsapp number"]
+  frames: ["Call me on {v}.", "You can reach her at {v}.", "Mobile: {v}", "Tel {v}", "Please text {v} when you arrive.", "The caller left the number {v}.", "Alternate contact ({v}) is a landline.", "Phone on file: {v}", "Reachable on {v} after 5pm.", "His cell is {v}, in case the office line is busy."]
+  values: ["(<d:3>) <d:3>-<d:4>", "<d:3>-<d:3>-<d:4>", "<d:3>.<d:3>.<d:4>", "+1 <d:3> <d:3> <d:4>", "+1-<d:3>-<d:3>-<d:4>", "<d:10>", "+44 7<d:3> <d:6>", "+44 20 <d:4> <d:4>", "+91 <ch:6|7|8|9><d:4> <d:5>", "+49 1<d:2> <d:7>", "+33 6 <d:2> <d:2> <d:2> <d:2>", "<d:3>-<d:4>", "(<d:3>) <d:3>-<d:4> ext. <d:3>", "+61 4<d:2> <d:3> <d:3>"]
+fax_number:
+  cues: ["fax", "fax number", "facsimile", "fax no.", "send fax to", "fax line", "FAX", "fax #"]
+  frames: ["Fax: {v}", "Please fax the signed form to {v}.", "Our fax line is {v}.", "Fax it back to {v} by Friday.", "Send the records by fax ({v}).", "The pharmacy fax number is {v}."]
+  values: ["(<d:3>) <d:3>-<d:4>", "<d:3>-<d:3>-<d:4>", "<d:3>.<d:3>.<d:4>", "+1 <d:3> <d:3> <d:4>", "+44 20 <d:4> <d:4>", "<d:3> <d:3> <d:4>"]
+email_address:
+  cues: ["email", "e-mail", "email address", "contact email", "work email", "personal email", "reply-to", "mail to", "e-mail address", "notification email", "billing email", "login email"]
+  frames: ["Email me at {v}.", "Send the invoice to {v}.", "Contact: {v}", "Her address is {v}, please cc her.", "Notifications go to {v}.", "We emailed {v} but it bounced.", "From: {v}", "Reply to {v} with the signed copy.", "To: {v}"]
+  values: ["<faker:email;en_US>", "<faker:email;en_US>", "<faker:email;en_GB>", "<faker:free_email;en_US>", "<faker:company_email;en_US>", "<faker:free_email;en_IN>", "<faker:email;de_DE|fr_FR|es_ES>", "<l:3>.<l:6>@<pool:email_host>"]
+social_media_handle:
+  cues: ["handle", "social media handle", "Twitter handle", "Instagram", "Instagram handle", "X handle", "TikTok", "profile handle", "social handle", "Telegram", "Snapchat", "LinkedIn vanity name", "follow us on"]
+  frames: ["Follow me on Instagram {v}.", "DM {v} for the details.", "Twitter handle: {v}", "She posts as {v} on TikTok.", "Tag {v} in the photo.", "His handle {v} was reported for spam.", "Contact the seller via {v}."]
+  values: ["@<l:4-10>", "@<l:3-7>_<l:3-7>", "@<l:3-7><d:2-4>", "@<faker:first_name;en_US;single><d:2>", "<l:4-8>.<l:3-6>", "@<faker:user_name;en_US>"]
+username:
+  cues: ["username", "user name", "login", "login ID", "user ID", "account name", "user", "screen name", "userid", "sign-in name", "admin user", "SSO user"]
+  frames: ["Login with username {v}.", "Your username is {v}.", "Account {v} was locked after five attempts.", "User: {v}", "Log in as {v} and reset the password.", "Created user {v} with read-only access.", "Welcome back, {v}!", "The username {v} is already taken."]
+  values: ["<faker:user_name;en_US>", "<faker:user_name;en_US>", "<l:1><faker:last_name;en_US;single>", "<faker:first_name;en_US;single>.<faker:last_name;en_US;single>", "<l:4-9><d:2-3>", "<faker:last_name;en_US;single><d:1-3>", "svc_<l:4-8>", "<l:3>_<l:5>"]
+signature:
+  cues: ["signature", "signed", "signed by", "electronic signature", "e-signature", "authorized signature", "digital signature", "signatory", "sign here", "applicant signature", "witness signature"]
+  frames: ["Signature: {v}", "/s/ {v}", "Signed: {v}", "Electronically signed by {v} on file.", "Sign here: {v}", "Authorized signature - {v}", "Signature of applicant: {v}", "The form bears the signature {v}."]
+  values: ["<faker:first_name;en_US;single> <faker:last_name;en_US;single>", "/s/ <faker:first_name;en_US;single> <faker:last_name;en_US;single>", "<faker:first_name;en_US;single> <L:1>. <faker:last_name;en_US;single>", "<faker:last_name;en_US;single>"]
+occupation_title:
+  domains: [hr, government, education, banking]
+  cues: ["occupation", "job title", "profession", "position", "role", "title", "employed as", "current role", "designation", "job", "work as"]
+  frames: ["Occupation: {v}", "She works as a {v}.", "Job title: {v}", "He was hired as a {v} in 2021.", "The applicant is a {v} at a regional firm.", "Current position - {v}", "My role is {v}, reporting to operations."]
+  values: ["<pool:occupation>"]
+education_level:
+  domains: [education, hr, government]
+  cues: ["education level", "highest education", "highest level of education", "degree", "qualification", "education", "schooling", "academic level"]
+  frames: ["Education level: {v}", "Highest education: {v}", "She completed {v} in 2015.", "The candidate holds {v}.", "Education - {v}", "He left school after {v}."]
+  values: ["<ch:high school diploma|bachelor's degree|master's degree|doctorate|associate degree|some college|GED|PhD|primary school|secondary school|vocational certificate|MBA|professional degree>"]
+employment_status:
+  domains: [hr, banking, government]
+  cues: ["employment status", "work status", "employed", "status of employment", "current employment", "occupation status", "job status"]
+  frames: ["Employment status: {v}", "The applicant is currently {v}.", "She is {v} and seeking part-time work.", "Work status - {v}", "At the time of the claim he was {v}."]
+  values: ["<ch:employed full-time|employed part-time|self-employed|unemployed|retired|student|furloughed|on leave|contract worker|homemaker|laid off|seasonally employed>"]
+race:
+  cues: ["race", "race/ethnicity", "reported race", "race category", "racial group", "race (self-reported)", "ethnic group"]
+  frames: ["Race: {v}", "Self-reported race: {v}", "The respondent identified as {v}.", "Race/ethnicity: {v}", "Census category: {v}."]
+  values: ["<ch:White|Black or African American|Asian|American Indian|Alaska Native|Native Hawaiian|Pacific Islander|Caucasian|African American|Hispanic|Latino|Black|Mixed race|South Asian|East Asian>"]
+racial_ethnic_origin:
+  cues: ["ethnic origin", "ethnicity", "ethnic background", "national origin", "racial or ethnic origin", "heritage", "ancestry", "ethnic group (GDPR)", "origin"]
+  frames: ["Ethnic origin: {v}", "Ethnicity: {v}", "Her ancestry is {v}.", "He described his heritage as {v}.", "Declared ethnic background - {v}.", "National origin: {v}"]
+  values: ["<ch:Irish|Polish|Nigerian|Ukrainian|Iranian|Kazakh|Italian|Korean|Mexican|Filipino|Somali|Turkish|Han Chinese|Punjabi|Ashkenazi Jewish|Roma|Yoruba|Igbo|Scottish|Portuguese>"]
+religion:
+  cues: ["religion", "religious affiliation", "faith", "religious beliefs", "denomination", "religious preference", "creed"]
+  frames: ["Religion: {v}", "He is a practicing {v}.", "Religious affiliation: {v}", "She requested a {v} chaplain.", "Dietary requirements follow {v} custom.", "Faith: {v}"]
+  values: ["<ch:Christian|Muslim|Jewish|Hindu|Buddhist|Sikh|Catholic|Protestant|Orthodox|Atheist|Agnostic|Baptist|Methodist|Lutheran|Mormon|Jain|Anglican|Pentecostal|Shinto|Bahai>"]
+political_view:
+  cues: ["political view", "political opinion", "political affiliation", "party affiliation", "political leaning", "party membership", "voting preference"]
+  frames: ["Political affiliation: {v}", "He is a registered {v}.", "Party membership: {v}", "She described herself as {v}.", "Declared political opinion - {v}."]
+  values: ["<ch:Democrat|Republican|Libertarian|Green Party|conservative|liberal|socialist|independent|centrist|Labour|Conservative|Liberal Democrat|progressive|nationalist>"]
+sexual_orientation:
+  cues: ["sexual orientation", "orientation", "self-reported orientation", "sexuality", "declared orientation", "sexual identity"]
+  frames: ["Sexual orientation: {v}", "Orientation: {v}", "The respondent identifies as {v}.", "Self-reported sexual orientation: {v}", "Survey answer (orientation) - {v}"]
+  values: ["<ch:heterosexual|gay|lesbian|bisexual|straight|asexual|pansexual|queer|homosexual|questioning>"]
+trade_union_membership:
+  domains: [hr]
+  cues: ["union membership", "trade union", "union", "union affiliation", "member of union", "labor union", "union local", "union status"]
+  frames: ["Trade union membership: {v}", "He is a member of {v}.", "Union affiliation: {v}", "She pays dues to {v}.", "Dues deducted for {v}."]
+  values: ["<ch:Teamsters|UNISON|Unite|SEIU|AFL-CIO|United Auto Workers|Teachers' Union|CWA|IBEW|NEA|ver.di|GMB|NUT|ITF|National Nurses United>", "<ch:Local|Branch|Chapter> <num:1-999>"]
+blood_type:
+  domains: [healthcare]
+  cues: ["blood type", "blood group", "ABO group", "blood type and Rh", "blood group (ABO)", "blood type on file", "blood group and Rh factor", "type and screen result", "ABO type", "donor blood group"]
+  frames: ["Blood type: {v}", "The patient's blood group is {v}.", "Donor blood type {v} confirmed.", "Crossmatched with {v} units.", "ABO/Rh: {v}", "Type and screen: {v}.", "The unit transfused was {v}.", "Emergency card lists blood type {v}."]
+  values: ["<ch:A+|A-|B+|B-|AB+|AB-|O+|O-|A positive|O negative|B positive|AB negative|O positive|A neg>"]
+physical_characteristics:
+  domains: [law_enforcement, healthcare, government]
+  cues: ["physical description", "height and weight", "identifying marks", "distinguishing features", "scars and tattoos", "build", "hair and eye color", "appearance", "complexion", "physical characteristics", "identifying features", "marks and scars", "height/weight", "hair and eyes"]
+  frames: ["Suspect described as {v}.", "Physical description: {v}", "Distinguishing marks: {v}", "Witness said he had {v}.", "The missing person has {v}.", "Description - {v}", "Height/weight/hair: {v}", "Last seen wearing a red jacket; {v}.", "Identifying features include {v}.", "The victim is described as having {v}.", "Per the driver's license: {v}.", "Missing since Friday: {v}.", "Booking photo shows {v}.", "Intake note: {v}", "Eyewitness recalls {v}."]
+  values: ["5'<num:4-11>\", <num:110-260> lbs", "<num:155-198> cm, <num:50-120> kg", "<ch:slim|stocky|athletic|medium|heavy|slender> build", "<ch:brown|black|blonde|red|gray|white|auburn> hair, <ch:blue|green|brown|hazel|gray> eyes", "tattoo on <ch:left|right> <ch:forearm|shoulder|calf|neck|wrist>", "<ch:scar|birthmark|mole> on the <ch:left|right> <ch:cheek|eyebrow|hand|chin>", "<ch:clean-shaven|bearded|bald|fair complexion|olive skin|tanned|freckled>", "<num:150-200> cm, <ch:brown|black|blond> hair, <ch:blue|brown|green> eyes"]

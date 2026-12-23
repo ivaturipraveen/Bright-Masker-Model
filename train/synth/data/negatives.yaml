@@ -1,0 +1,15 @@
+# Hard negatives: look-alike values that are NOT PII in context. The value is written into the text and left untagged. n = value pattern(s); {v} = the value.
+items:
+  - {n: "<pool:order_no>", frames: ["Your order {v} has shipped.", "Order {v} is awaiting payment.", "Ref {v} was packed yesterday.", "Please quote order {v} on returns."]}
+  - {n: "<pool:version_no>", frames: ["The fix landed in {v}.", "Running version {v} on all hosts.", "Upgrade to {v} before the freeze.", "Release notes for {v} are published."]}
+  - {n: "<pool:product_code>", frames: ["Item {v} is out of stock.", "Part {v} ships next week.", "SKU {v} was discontinued.", "Replacement part {v} is on backorder."]}
+  - {n: "<pool:ticketno>", frames: ["See ticket {v} for the history.", "Linked to {v}.", "Duplicate of {v}.", "Tracking this under {v}."]}
+  - {n: "<num:1-999>", frames: ["Page {v} of the report is missing.", "See section {v} for details.", "Row {v} has a formatting error.", "Chapter {v} covers the topic."]}
+  - {n: "<pool:room>", frames: ["The meeting is in {v}.", "Samples are stored in {v}.", "Report to {v} at the start of the shift."]}
+  - {n: "<pool:quantity>", frames: ["We shipped {v} to the warehouse.", "Please reorder {v} of the filters.", "The batch contained {v}."]}
+  - {n: "<h:7>", frames: ["Commit {v} fixed the regression.", "Cherry-pick {v} onto the release branch.", "Reverted {v} after the failed build."]}
+  - {n: "<num:10-99>.<d:1>%", frames: ["Conversion improved by {v} this quarter.", "Utilization is at {v}.", "Margins fell {v} year over year."]}
+  - {n: "<L:2>-<d:3>", frames: ["Form {v} must be filed in person.", "Use template {v} for the memo.", "Policy document {v} was revised."]}
+  - {n: "<d:3>-<d:3>-<d:4>", frames: ["The toll-free helpline sits at the top of the poster; the catalogue id is {v}.", "Catalogue number {v} is on page 4."]}
+  - {n: "<pool:company_stem> <ch:Pro|Max|Lite|Plus|Mini>", frames: ["The new {v} model launches in spring.", "We recommend the {v} plan for small teams.", "Users prefer {v} over the older edition."]}
+  - {n: "<ch:Monday|Tuesday|Friday|Q1|Q3|next week|this quarter>", frames: ["The review is due {v}.", "Targets will be revisited {v}.", "Kickoff happens {v}."]}

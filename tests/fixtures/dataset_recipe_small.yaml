@@ -1,0 +1,274 @@
+# Frozen recipe used only by the builder's unit tests (small builds with overrides). The production recipe is train/configs/dataset.yaml.
+version: test-small
+seed: 20261209
+reference_date: 2026-12-09
+base_model: urchade/gliner_large-v2.1
+paths:
+  entities_yaml: config.yaml
+  generator_module: train/dataset/entity_templates.py
+  nemotron_train: train/data/raw/nemotron_train.parquet
+  test_sets:
+    validation_v1: tests/fixtures/validation_v1.jsonl
+    validation_100: tests/fixtures/validation_dataset.csv
+  model_config: models/pii_gliner_nvidia/gliner_config.json
+  negatives_yaml: train/dataset/data/negatives.yaml
+  out_dir: train/data/builds/test-small
+  new_entities: train/dataset/data/new_entities.yaml
+  overlap_spec: train/dataset/data/new_overlap.yaml
+  replay_labels: train/dataset/data/nvidia_labels.yaml
+quotas:
+  single_per_entity: 600
+  min_single_fraction: 0.8
+  multi_entity_docs: 20000
+  multi_entity_min: 2
+  multi_entity_max: 5
+  long_documents: 8000
+  long_doc_parts:
+  - 3
+  - 6
+  disambiguation_per_template: 150
+  value_frame_per_entity: 120
+  nemotron_rows: 24000
+  nemotron_min_chars: 120
+  nemotron_max_chars: 1200
+  nemotron_locale: us
+  single_per_entity_overrides:
+    sexual_orientation: 80
+    medical_condition: 400
+    medical_procedure: 280
+    marital_status: 70
+negatives:
+  keyword_without_value_per_entity: 60
+  composed_sentences: 26000
+  compose_max: 3
+  mixed_pii_with_keyword: 12000
+  include_fixed_hard_negatives: true
+  min_fraction: 0.15
+  max_fraction: 0.3
+  keyword_without_value_overrides:
+    arrest_record: 105
+    bank_account_number: 90
+    bank_name: 150
+    bart_employee_id: 150
+    biometric_iris_scan: 105
+    card_holder_name: 105
+    card_iin_bin: 120
+    card_pin: 120
+    card_service_code: 90
+    chri: 90
+    city_name: 120
+    clinical_date: 135
+    confidential: 120
+    cookie_session_token: 90
+    court_name: 120
+    database_connection_string: 90
+    date_of_birth: 90
+    dea_number: 135
+    device_identifier: 105
+    driver_history: 135
+    drivers_license: 150
+    email_address: 150
+    employee_id: 135
+    employment_history: 150
+    fax_number: 135
+    first_name: 150
+    foreign_fugitives: 90
+    gang_terrorist_member: 90
+    health_plan_beneficiary_number: 90
+    hospital_name: 105
+    hotel_name: 90
+    insurance_company_name: 150
+    ip_address: 135
+    last_name: 150
+    law_firm_name: 150
+    license_plate: 120
+    marital_status: 105
+    medical_condition: 105
+    medical_license_number: 120
+    medical_record_number: 150
+    merchant_id: 150
+    missing_person_report: 90
+    national_id_cnpj: 150
+    national_id_cpf: 150
+    npi_number: 150
+    organization_name: 90
+    password: 150
+    performance_evaluation: 150
+    person_name: 150
+    phone_number: 105
+    physician_name: 150
+    precise_geolocation: 105
+    racial_ethnic_origin: 120
+    religion: 120
+    sex_offender_report: 105
+    sexual_orientation: 150
+    social_media_handle: 90
+    ssn: 120
+    state_id_number: 105
+    stolen_license_plate: 135
+    street_address: 105
+    student_id: 150
+    student_records_ferpa: 150
+    supervised_release: 120
+    swift_bic_code: 105
+    tax_id_number: 150
+    terminal_id: 90
+    trade_union_membership: 150
+    unique_id: 150
+    university_name: 135
+    url_with_pii: 150
+    us_state: 150
+    username: 135
+    vehicle_registration: 120
+    visa_number: 105
+    wanted_person_report: 135
+    warrant_data: 90
+    zipcode: 120
+dev:
+  template_holdout_fraction: 0.15
+  nemotron_holdout_fraction: 0.05
+  min_dev_rows: 2000
+  single_per_entity_dev: 25
+guard:
+  ngram: 6
+  max_shared_ngrams: 2
+  min_value_chars: 8
+  max_dropped_fraction: 0.02
+  external_sources:
+  - nemotron
+  - replay
+value_frames:
+- '{value} is the {name} on file.'
+- The {name} is {value}.
+- '{name}: {value}'
+- '{name} - {value}, as confirmed by the customer.'
+- Please confirm that {value} is the correct {name}.
+- We have {value} recorded as the {name}; contact us if that is wrong.
+- Updated {name} to {value} (previously blank).
+- On the form, {name} reads {value}.
+- 'Ref: {value} ({name})'
+- 'Customer wrote: "my {name} is {value}" and asked for a callback.'
+- 'Entry #4: {name} = {value}; entry #5 pending.'
+- Verified {name} {value}, thanks.
+absent_values:
+- not provided
+- N/A
+- withheld
+- pending
+- unknown
+- to be collected later
+- on request only
+- left blank
+- see attachment
+- none
+nemotron_label_map:
+  first_name: person_name
+  last_name: person_name
+  street_address: street_address
+  city: city_name
+  state: us_state
+  postcode: zipcode
+  date_of_birth: date_of_birth
+  phone_number: phone_number
+  fax_number: fax_number
+  email: email_address
+  ssn: ssn
+  medical_record_number: medical_record_number
+  health_plan_beneficiary_number: health_plan_beneficiary_number
+  license_plate: license_plate
+  device_identifier: device_identifier
+  ipv4: ip_address
+  ipv6: ip_address
+  mac_address: device_identifier
+  company_name: organization_name
+  credit_debit_card: credit_card_number
+  cvv: card_service_code
+  pin: card_pin
+  account_number: bank_account_number
+  bank_routing_number: bank_routing_number
+  swift_bic: swift_bic_code
+  password: password
+  user_name: username
+  http_cookie: cookie_session_token
+  api_key: cookie_session_token
+  employee_id: employee_id
+  tax_id: tax_id_number
+  coordinate: precise_geolocation
+  race_ethnicity: race
+  religious_belief: religion
+nemotron_untagged_ok:
+- time
+- country
+- occupation
+- education_level
+- employment_status
+- language
+nemotron_merge_adjacent_names: true
+doc_joiners:
+- '. '
+- ' | '
+- '
+
+  '
+- '; '
+- ' '
+- ', '
+- ' -- '
+doc_prefixes:
+- ''
+- ''
+- 'Note: '
+- 'Call summary - '
+- 'Please review the following. '
+- 'Intake form
+
+  '
+- 'Email from customer:
+
+  '
+- 'FYI: '
+neg_joiners:
+- ' '
+- ' '
+- '
+
+  '
+width_limited_entities:
+- url_with_pii
+new_entities:
+  include_tiers:
+  - A
+  - B
+  - N
+  min_train_rows: 400
+  overlap:
+    per_template_train: 150
+    per_template_dev: 8
+  replay:
+    rows: 12000
+    per_label_quota: 150
+    min_rows_per_label: 100
+    width_limited_labels:
+    - url
+    - ipv6
+    - http_cookie
+  nemotron_per_label_quota: 500
+  nemotron_intl_labels:
+  - national_id
+  nemotron_name_parts_share: 0.5
+  dev_context_holdout_fraction: 0.25
+  name_rows:
+    train: 8000
+    dev: 400
+    parts_share: 0.5
+training_negatives:
+  max_per_row: 6
+  conflict_groups:
+  - - person full name
+    - first name
+    - last name
+    - first_name
+    - last_name
+value_prefix_strip:
+  pattern: ^[A-Za-z][A-Za-z0-9 _-]{1,25}:\s+
+  keep_if: (?i)^(lat|geo|coord)

@@ -1,0 +1,96 @@
+# Identifiers. Many values share a shape (letters + digits); the label depends on the keyword around them (see contrast.yaml).
+ssn:
+  cues: ["SSN", "social security number", "social security no.", "SS#", "social security", "Social Security Number (SSN)", "last four of SSN", "taxpayer SSN", "SSN on file", "soc sec number"]
+  frames: ["SSN: {v}", "Please provide your social security number ({v}) to continue.", "The applicant's SSN {v} failed validation.", "Verified SSN {v} against the credit file.", "Social Security: {v}", "His SSN is {v}.", "W-9 shows SSN {v}.", "Enter {v} as the SSN."]
+  values: ["<fn:us_nine_digit>", "<fn:us_nine_digit>", "<fn:us_nine_digit>", "<d:3> <d:2> <d:4>", "<d:9>", "<fn:us_nine_digit>"]
+national_id:
+  cues: ["national ID", "national identity number", "national identification number", "national ID number", "citizen ID", "identity card number", "personal ID number", "civil ID", "Aadhaar number", "NIN", "DNI", "personal identity code", "resident registration number", "ID card no.", "NRIC", "identity number", "citizen number", "national registration number"]
+  frames: ["National ID: {v}", "Her national identity number is {v}.", "Provide your national ID ({v}) at the counter.", "The citizen registered under ID {v}.", "Identity card number - {v}", "Aadhaar {v} was verified.", "Personal ID code {v} appears on the document.", "Foreigner registered with national ID {v}.", "Present your national ID {v} at the polling station.", "Citizen number {v} is registered.", "The ID card number {v} was scanned at the border.", "Social ID: {v}", "Identity document {v} expires in 2030.", "Her personal number ({v}) was used for the tax return.", "Foreigner ID {v} issued by the ministry.", "e-ID number {v} verified.", "The national register lists {v}.", "Aadhaar-linked number: {v}"]
+  values: ["<d:4> <d:4> <d:4>", "<L:2><d:6><L:1>", "<d:8><L:1>", "<d:9>", "<d:6>-<d:4>", "<L:6><d:2><L:1><d:2><L:1><d:3><L:1>", "<d:11>", "<ch:S|T|F|G><d:7><L:1>", "<d:13>", "<d:6>-<d:7>", "<d:3>-<d:3>-<d:3> <d:2>", "<L:4><d:6><L:6><A:2>"]
+national_id_cpf:
+  cues: ["CPF", "CPF number", "Brazilian CPF", "cadastro de pessoas físicas", "CPF do titular", "taxpayer CPF", "CPF no."]
+  frames: ["CPF: {v}", "The customer's CPF is {v}.", "Provide the CPF {v} for the invoice.", "Cadastro: CPF {v}", "Brazilian taxpayer registered under CPF {v}.", "Nota fiscal issued to CPF {v}."]
+  values: ["<fn:cpf>", "<fn:cpf>", "<fn:cpf;raw>"]
+national_id_cnpj:
+  cues: ["CNPJ", "CNPJ number", "Brazilian CNPJ", "company registration number (Brazil)", "CNPJ da empresa", "business taxpayer number", "CNPJ no."]
+  frames: ["CNPJ: {v}", "The supplier is registered under CNPJ {v}.", "Issue the invoice to CNPJ {v}.", "Company CNPJ - {v}", "Brazilian entity with CNPJ {v} was onboarded."]
+  values: ["<fn:cnpj>", "<fn:cnpj>", "<fn:cnpj;raw>"]
+state_id_number:
+  domains: [government, law_enforcement, transportation]
+  cues: ["state ID", "state identification number", "state ID card", "state-issued ID", "non-driver ID", "DMV ID number", "state ID number", "identification card number", "state photo ID", "state ID no.", "DMV card number", "state identity card no."]
+  frames: ["State ID: {v}", "The state-issued ID {v} expired last month.", "Non-driver ID number {v} was presented at the counter.", "Please bring your state identification card ({v}).", "Issued a state photo ID, number {v}.", "State identification no. {v} on file.", "ID card (state): {v}", "Show a state ID, e.g. {v}.", "The state-issued card {v} serves as proof of age.", "Non-driver identification {v} was renewed.", "State photo ID no.: {v}", "The clerk copied state ID {v}.", "He presented a state identity card, number {v}.", "DMV issued ID card {v}.", "ID (state) {v} on file.", "Identification card {v} expires in 2028.", "State card number {v} was reported lost."]
+  values: ["<L:1><d:7>", "<d:9>", "<L:2><d:6>", "ID<d:8>", "<L:1>-<d:3>-<d:3>-<d:3>-<d:3>", "<L:1><d:12>", "<d:8>", "<ch:NY|CA|TX|FL|IL|PA>ID<d:8>"]
+birth_certificate_number:
+  domains: [government, healthcare, education]
+  cues: ["birth certificate number", "birth certificate no.", "certificate number (birth)", "birth registration number", "BC no.", "certificate of live birth number", "registry number of birth", "birth record number", "birth certificate", "birth cert no.", "registration number of birth", "vital record number"]
+  frames: ["Birth certificate number: {v}", "Birth certificate no. {v} was submitted with the application.", "The certificate of live birth, number {v}, is on file.", "Attach the birth certificate ({v}).", "Registered birth under certificate {v}.", "Document: birth certificate {v}", "Her birth record number is {v}.", "Certificate of birth {v} was certified by the registrar.", "Attach a copy of birth certificate no. {v}.", "The county issued birth record {v}.", "Vital records: {v}", "Delayed birth registration {v}.", "Her birth certificate ({v}) lists both parents.", "Apply for a passport using birth certificate {v}.", "Reg. no. on the birth certificate: {v}.", "Amended birth certificate {v} was mailed.", "Birth cert no. {v}."]
+  values: ["<d:3>-<d:2>-<d:6>", "BC<d:8>", "<d:4>-<d:6>", "<L:1><d:7>", "<d:2>-<d:6>", "BC-<d:4>-<d:7>", "<d:3>-<d:4>-<d:6>", "<d:10>"]
+drivers_license:
+  domains: [transportation, government, insurance, law_enforcement]
+  cues: ["driver's license number", "DL number", "driver license", "DL#", "licence number", "driving licence", "license no.", "driver's licence number", "driver's license #", "DL no.", "operator license number"]
+  frames: ["Driver's license: {v}", "Presented driver's license {v} at the stop.", "License number {v} was suspended in March.", "DL# {v}", "The renter's driving licence ({v}) was scanned.", "Please enter your driver's license number, {v}.", "Operator license {v} expires next year.", "His DL, {v}, matches the DMV record."]
+  values: ["<L:1><d:7>", "<L:1><d:3>-<d:3>-<d:2>-<d:3>-<d:1>", "<d:8>", "<L:2><d:6>", "DL<d:8>", "<d:3> <d:3> <d:3>", "<L:1><d:12>", "<d:9>", "<L:5><d:6><L:2><d:2>", "<d:2> <d:3> <d:3>", "<L:1>-<d:7>-<d:2>"]
+passport_number:
+  domains: [travel, government]
+  cues: ["passport number", "passport no.", "passport", "travel document number", "passport #", "passport ID", "passport book number", "document number (passport)"]
+  frames: ["Passport number: {v}", "Passport no. {v} expires in 2029.", "Traveler presented passport {v} at the gate.", "Enter your passport number ({v}) exactly as printed.", "Booking requires passport {v}.", "The passport, number {v}, was issued in Lyon.", "Travel document {v} was scanned at check-in."]
+  values: ["<L:1><d:8>", "<d:9>", "<L:2><d:7>", "<A:9>", "<L:2><d:6>", "<L:1><d:7>", "<d:2><L:2><d:5>"]
+visa_number:
+  domains: [travel, government]
+  cues: ["visa number", "visa no.", "visa control number", "visa foil number", "entry visa number", "visa ID", "visa reference number", "visa document number", "visa #"]
+  frames: ["Visa number: {v}", "The visa, number {v}, is valid for multiple entries.", "Visa control number {v} printed at the bottom of the foil.", "Enter the visa no. {v} on the arrival card.", "Her work visa {v} was approved.", "Visa reference {v} was issued by the consulate."]
+  values: ["<d:8>", "<L:1><d:8>", "<d:14>", "<L:2><d:6>", "<d:3>-<d:8>", "<L:1><d:7>", "<L:2><d:7>"]
+tax_id_number:
+  domains: [banking, government, hr]
+  cues: ["tax ID", "EIN", "TIN", "tax identification number", "taxpayer ID", "ITIN", "VAT number", "tax number", "federal tax ID", "employer identification number", "company tax ID", "TIN (tax ID)"]
+  frames: ["Tax ID: {v}", "EIN {v} appears on the W-9.", "The vendor's tax identification number is {v}.", "VAT number {v} was validated.", "Taxpayer ID - {v}", "Please send your ITIN ({v}) with the return.", "Company registered with EIN {v}."]
+  values: ["<fn:ein>", "<fn:ein>", "9<d:2>-<ch:7|8><d:1>-<d:4>", "<d:3>-<d:2>-<d:4>", "VAT <ch:GB|DE|FR|NL|ES|IT><d:9>", "<d:10>", "<d:2> <d:3> <d:3> <d:3>", "<L:5><d:4><L:1>"]
+employee_id:
+  domains: [hr, transportation, healthcare]
+  cues: ["employee ID", "employee number", "staff ID", "badge number", "personnel number", "payroll ID", "worker ID", "emp no.", "employee code", "badge ID", "HR ID", "staff number", "employee #", "associate ID", "team member ID", "employee reference", "staff no."]
+  frames: ["Employee ID: {v}", "Badge {v} was used to enter the building at 6am.", "Employee {v} clocked in late.", "Staff number {v} is assigned to the night shift.", "Please enter your employee number ({v}) in the portal.", "Payroll ID {v} is missing a tax form.", "Worker ID - {v}", "Assigned to associate {v}.", "Employee {v} requested parental leave.", "HR file for badge {v} is incomplete.", "Timesheet submitted by staff {v}.", "Your employee code ({v}) is on the payslip.", "Access revoked for worker {v}.", "Employee no. {v} transferred to the Denver office.", "Scan badge {v} at the turnstile.", "Mentor: associate {v}.", "Payroll run included employee {v}.", "Promotion approved for {v}."]
+  values: ["EMP<d:5-6>", "E<d:6>", "<d:6>", "<L:2>-<d:5>", "EID-<d:5>", "<d:4>-<d:4>", "STAFF-<d:6>", "<L:2><d:4><L:1>", "<d:7>", "W<d:7>"]
+bart_employee_id:
+  domains: [transportation]
+  cues: ["BART employee ID", "BART badge number", "transit employee ID", "operator badge number", "BART ID", "train operator ID", "station agent ID", "BART employee number", "transit badge"]
+  frames: ["BART employee ID: {v}", "Operator badge {v} was swiped at the yard gate.", "BART badge number {v} is on the roster.", "Station agent {v} reported the delay.", "Train operator ID {v} signed off the shift.", "Transit employee {v} requested leave."]
+  values: ["<d:5>", "BE<d:5>", "BART-<d:5>", "<L:1><d:5>", "<d:6>", "TO<d:4>"]
+student_id:
+  domains: [education]
+  cues: ["student ID", "student number", "student ID number", "matric number", "enrollment number", "university ID", "campus ID", "roll number", "student registration number", "pupil number", "learner ID", "student #"]
+  frames: ["Student ID: {v}", "Enter your student number ({v}) to log in.", "Student {v} was placed on the waitlist.", "The transcript for student ID {v} was sent.", "Campus card {v} was reported lost.", "Roll number - {v}", "Registrar record for matric no. {v}."]
+  values: ["S<d:7>", "<d:8>", "<d:9>", "STU-<d:6>", "<L:2><d:6>", "<d:2>-<d:6>", "U<d:8>", "<d:7>", "<L:3><d:5>"]
+customer_id:
+  domains: [retail, banking, telecom, customer_support]
+  cues: ["customer ID", "customer number", "client ID", "CIF number", "client number", "customer reference", "cust. ID", "customer #", "account holder ID", "client code", "member number"]
+  frames: ["Customer ID: {v}", "Please quote customer number {v} on all correspondence.", "Customer {v} requested a refund.", "The CRM shows client ID {v}.", "Your customer reference ({v}) is on the invoice.", "Account linked to customer {v}.", "Cust. ID - {v}"]
+  values: ["CUST-<d:6>", "C<d:8>", "<d:10>", "CID<d:7>", "<L:2>-<d:6>", "USR<d:6>", "CUS<d:6>", "<d:9>", "<L:2>-<d:5>"]
+unique_id:
+  cues: ["unique ID", "UUID", "UID", "unique identifier", "record ID", "GUID", "reference ID", "external ID", "tracking ID", "object ID", "entity ID", "correlation ID", "request ID"]
+  frames: ["Unique ID: {v}", "The record was assigned UUID {v}.", "Correlation ID {v} appears in the trace.", "Look up GUID {v} in the registry.", "Request ID - {v}", "Object {v} was archived.", "Tracking ID {v} is not recognized."]
+  values: ["<faker:uuid4>", "<faker:uuid4>", "<h:12>", "UID-<d:8>", "<A:10>", "REF-<d:8>", "TRK-<d:8>", "<h:16>", "<A:8>-<A:4>-<A:4>", "<m:11>"]
+application_id:
+  domains: [government, banking, it_devops, education]
+  cues: ["application ID", "application number", "app ID", "application reference number", "application no.", "reference number (application)", "client application ID", "form submission ID", "permit application number", "application #", "registration ID (application)", "application tracking number", "OAuth client ID"]
+  frames: ["Application ID: {v}", "Your application number is {v}; keep it for tracking.", "Application {v} is pending review.", "The permit application ({v}) was received.", "Application reference no. {v} was assigned automatically.", "Check the status of application {v} online.", "Submission ID: {v}", "Application {v} was submitted via the portal.", "Track your application using ID {v}.", "App ID {v} is registered to the developer.", "We could not find application {v}.", "Appeal reference for application {v}.", "Upload documents against application number {v}.", "Your submission ({v}) is in the queue.", "The licence application, ref {v}, was approved.", "Status for application {v}: pending.", "Client app {v} requests the scope."]
+  values: ["APP-<d:8>", "APP<d:7>", "<d:10>", "AID-<L:2><d:6>", "oauth_client_<d:8>", "<d:3>-<d:6>", "REF-<d:7>", "<L:3>-<d:8>", "<d:4>-<d:4>-<d:4>"]
+booking_reference:
+  domains: [travel]
+  cues: ["booking reference", "confirmation number", "PNR", "reservation number", "booking code", "record locator", "itinerary number", "confirmation code", "reservation code", "booking ref"]
+  frames: ["Booking reference: {v}", "Your confirmation code is {v}.", "PNR {v} is confirmed for all passengers.", "Reservation {v} was modified.", "Use record locator {v} to check in.", "Quote booking ref {v} when you call.", "Itinerary {v} has been emailed."]
+  values: ["<A:6>", "BK-<A:6>", "<L:6>", "CONF-<A:8>", "R<d:8>", "<A:5>", "<d:3>-<d:7>", "TRV-<d:7>"]
+flight_number:
+  domains: [travel]
+  cues: ["flight number", "flight", "flight no.", "flight #", "on flight", "connecting flight", "flight code", "inbound flight", "outbound flight"]
+  frames: ["Flight number: {v}", "Your flight {v} departs at {@time_of_day}.", "Passengers on {v} are asked to proceed to gate 12.", "Flight {v} was delayed by two hours.", "Rebooked onto {v}.", "She arrives on flight {v} tomorrow.", "Connecting flight - {v}"]
+  values: ["<L:2><d:3-4>", "<L:2> <d:3-4>", "<L:3><d:3>", "<L:2>-<d:4>", "<L:2><d:1-2>", "<L:1><d:1><d:3>", "<L:2><d:4>"]
+claim_number:
+  domains: [insurance, healthcare]
+  cues: ["claim number", "claim no.", "claim ID", "claim reference", "claim #", "insurance claim number", "FNOL number", "claim file number", "claim reference number"]
+  frames: ["Claim number: {v}", "Claim {v} has been approved.", "Please quote claim no. {v} in all letters.", "Under claim {v} the adjuster visited the site.", "Your claim reference ({v}) is under review.", "The denial for claim {v} was appealed.", "Claim ID - {v}"]
+  values: ["CLM-<d:9>", "CLAIM<d:9>", "<d:2>-<d:7>-<d:3>", "<L:2><d:8>", "<d:12>", "CL<d:2>-<d:6>", "<d:3>-<d:3>-<d:5>", "<L:3>-<d:6>"]
+case_number:
+  domains: [legal, law_enforcement, government]
+  cues: ["case number", "docket number", "court case number", "cause number", "case no.", "docket #", "file number", "criminal case no.", "civil action number", "docket no.", "matter number", "case reference", "docket (case) number", "court file no.", "cause no."]
+  frames: ["Case number: {v}", "Case No. {v} was assigned to Department 12.", "The hearing in docket {v} was continued.", "Filed under cause number {v}.", "Civil Action No. {v}", "In re matter {v}, the motion was denied.", "Please cite docket #{v} on all filings.", "Criminal case {v} is set for trial.", "The matter, case {v}, is on the calendar for Monday.", "Docket entry in {v}: motion granted.", "Please file the answer in case {v}.", "Civil case {v} was consolidated.", "The clerk assigned number {v}.", "Order entered in {v}.", "See file no. {v} for the transcript.", "Pending: {v}", "Hearing in case {v} was moved.", "Sentencing in cause {v} is set for May."]
+  values: ["CC-<d:4>-<d:8>", "<d:2>-cv-<d:5>", "Docket #<d:4>-<d:8>", "CR-<d:4>-<d:6>", "<d:4>-<d:5>", "<L:2><d:9>", "<d:1>:<d:2>-cr-<d:5>", "<d:2>CV<d:6>", "<L:2>-<d:4>-<d:6>", "No. <d:2>-<d:4>"]

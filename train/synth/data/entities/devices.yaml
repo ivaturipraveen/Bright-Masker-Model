@@ -1,0 +1,78 @@
+password:
+  domains: [it_devops, customer_support]
+  cues: ["password", "passcode", "passphrase", "pwd", "login password", "temporary password", "account password", "new password", "admin password", "wifi password", "pass", "secret", "initial password", "root password", "vault secret", "default password", "plaintext password", "credential", "keystore password"]
+  frames: ["Password: {v}", "Your temporary password is {v}; change it at first login.", "I typed the password {v} and it failed.", "pwd={v}", "The wifi password is {v}.", "Reset the admin password to {v}.", "Passphrase - {v}", "New password ({v}) must be changed within 24 hours.", "login: svc_admin / password: {v}", "Do not reuse the password {v} anywhere else.", "His password hint was useless, the password itself is {v}.", "User typed {v} into the password box.", "password_hash comparison failed for plaintext {v}.", "The default password shipped with the router is {v}.", "Please choose something stronger than {v} as your password.", "Vault entry - secret: {v}", "Credentials: admin / {v}", "I can't log in with the password {v}, help!", "Service account password rotated to {v}."]
+  values: ["<pool:pw_word><d:2-4><ch:$|!|@|#>", "<pool:pw_word>@<d:4>", "<pool:pw_word><ch:!|$|#|%><d:2-3>", "<m:12>", "<m:16>", "<pool:pw_word>-<pool:pw_word>-<pool:pw_word>", "<pool:pw_word><pool:pw_word><d:3>", "<m:8>!", "<L:1><l:7><d:3>$", "<m:20>#<d:2>"]
+access_token:
+  domains: [it_devops]
+  cues: ["access token", "API token", "bearer token", "OAuth token", "auth token", "API key", "secret key", "token", "personal access token", "refresh token", "authorization header", "service token", "api_key", "client secret", "bearer", "webhook secret", "API secret", "auth header value"]
+  frames: ["Access token: {v}", "Authorization: Bearer {v}", "Use API key {v} in the request header.", "The token {v} was revoked.", "Set API_TOKEN={v} in the environment.", "Personal access token - {v}", "Leaked key {v} found in the repository.", "OAuth token ({v}) expires in an hour.", "curl -H \"Authorization: Bearer {v}\" https://api.example.com/v1/me", "The CI job failed because token {v} expired.", "Rotate the API key {v} immediately.", "export GITHUB_TOKEN={v}", "The webhook is signed with secret {v}.", "Revoke token {v} from the admin console.", "Found a hard-coded key ({v}) in the config.", "Header X-Api-Key: {v}", "Session bearer {v} was reused from another device.", "client_secret = {v}"]
+  values: ["sk_live_<m:24>", "xoxb-<d:11>-<d:12>-<m:24>", "AKIA<A:16>", "ghp_<m:36>", "<h:40>", "<b64:32>", "eyJ<b64:20>.<b64:30>.<b64:24>", "<m:32>", "pk_test_<m:24>", "tok_<m:28>", "<h:32>", "glpat-<m:20>", "glpat-<m:20>", "xoxb-<d:12>-<d:13>-<m:24>", "xoxp-<d:12>-<d:12>-<d:13>-<h:32>", "github_pat_<m:22>_<m:59>", "ya29.<m:40>", "sk-proj-<m:48>"]
+recovery_code:
+  domains: [it_devops, customer_support, banking]
+  cues: ["recovery code", "backup code", "account recovery code", "reset code", "one-time recovery code", "2FA backup code", "security recovery key", "verification backup code", "rescue code", "recovery key", "one-time recovery code", "emergency access code", "unlock code"]
+  frames: ["Recovery code: {v}", "Save this backup code: {v}", "Enter the recovery code {v} to regain access.", "Your account recovery code is {v}.", "2FA backup code - {v}", "Rescue code {v} has been used.", "Keep recovery key {v} offline.", "Print these backup codes and store them safely: {v}", "Authenticator lost? Use recovery code {v}.", "Each recovery code works once: {v}.", "The reset code {v} expires in ten minutes.", "Typed rescue code {v} at the prompt.", "Download your recovery key ({v}) now.", "Account locked; recovery code on file: {v}", "Support asked me to read out my backup code {v}.", "One-time code for account recovery: {v}", "Emergency access code - {v}"]
+  values: ["<d:8>", "<d:4> <d:4> <d:4>", "<A:5>-<A:5>", "<h:4>-<h:4>-<h:4>", "<d:6>", "<A:4>-<A:4>-<A:4>-<A:4>", "<l:4> <l:4> <l:4> <l:4>", "<d:3>-<d:3>-<d:3>"]
+confidential:
+  cues: ["confidential", "classification", "marking", "document classification", "handling caveat", "security marking", "sensitivity label", "classified as", "restricted marking"]
+  frames: ["Classification: {v}", "This file is marked {v}.", "Handling: {v}", "The memo carries the label {v}.", "Document marking - {v}", "Do not forward; {v}."]
+  values: ["<ch:CONFIDENTIAL|Confidential|TOP SECRET|Top Secret|SECRET|FOUO|For Official Use Only|Internal Use Only|Restricted|Privileged and Confidential|Attorney-Client Privileged|Proprietary|Eyes Only|Confidential Case File|Sensitive Report>"]
+ip_address:
+  domains: [it_devops, customer_support]
+  cues: ["IP address", "IP", "client IP", "source IP", "remote address", "IPv4", "IPv6", "host IP", "last login IP", "originating IP", "server IP", "ip_addr", "visitor IP", "public IP", "IP of the requester", "workstation IP address"]
+  frames: ["IP address: {v}", "The request came from {v}.", "Blocked IP {v} after repeated failures.", "src={v}", "Last login from {v}.", "Connected to host {v} on port 443.", "Client IP - {v}", "Whitelist {v} in the firewall.", "Traffic from {v} spiked at midnight.", "The attacker used {v} as a proxy.", "Ping {v} and report the latency.", "DHCP leased {v} to the laptop.", "Geo lookup for {v} returned a data center.", "Login attempt from unfamiliar address {v}.", "Add {v} to the allow list.", "The printer is at {v}.", "Remote IP: {v}", "Origin {v} was throttled."]
+  values: ["<faker:ipv4;en_US>", "<faker:ipv4_public;en_US>", "<faker:ipv4_private;en_US>", "<faker:ipv4;en_US>:<num:1024-65535>", "<faker:ipv6;en_US>", "<num:1-223>.<num:0-255>.<num:0-255>.<num:1-254>"]
+device_identifier:
+  domains: [it_devops, telecom]
+  cues: ["device ID", "device identifier", "hardware ID", "MAC address", "device fingerprint", "UDID", "endpoint ID", "asset tag", "machine ID", "device GUID", "hardware address", "endpoint identifier", "tablet ID", "sensor ID", "handset identifier"]
+  frames: ["Device ID: {v}", "MAC address {v} joined the network.", "Registered device {v} to the account.", "Asset tag {v} is on the laptop.", "Endpoint {v} failed the posture check.", "Hardware ID - {v}", "Device fingerprint: {v}", "The tablet {v} was enrolled in MDM.", "Device {v} has not checked in for 30 days.", "Wipe request sent to device {v}.", "The beacon reports id {v}.", "Inventory lists endpoint {v}.", "Unrecognized device {v} joined the Wi-Fi.", "Pair the sensor {v} with the hub.", "Lost laptop - asset {v}."]
+  values: ["<fn:mac>", "<fn:mac>", "<h:16>", "<A:12>", "DEV-<d:7>", "<d:15>", "<faker:uuid4>", "DRN-<d:7>", "IDT-<d:7>", "<L:2>-<d:3>"]
+device_serial_number:
+  domains: [it_devops, telecom, healthcare]
+  cues: ["serial number", "S/N", "serial no.", "device serial number", "SN", "serial #", "hardware serial", "unit serial number", "product serial number", "equipment serial number"]
+  frames: ["Serial number: {v}", "S/N {v} is out of warranty.", "The laptop with serial {v} was returned.", "Replace the unit, serial no. {v}.", "Serial - {v}", "Pump serial number {v} is due for calibration."]
+  values: ["S/N-<A:11>", "SN<A:10>", "C02<A:9>", "<A:12>", "<L:2><d:2><L:2><d:6>", "<A:10>", "F<A:2><d:3><A:4>", "<d:3>-<L:2>-<d:6>", "<L:3><d:8>"]
+imei:
+  domains: [telecom, it_devops]
+  cues: ["IMEI", "IMEI number", "mobile equipment identity", "handset IMEI", "device IMEI", "phone IMEI", "IMEI no.", "international mobile equipment identity"]
+  frames: ["IMEI: {v}", "The handset IMEI {v} was blacklisted.", "Dial *#06# to read the IMEI ({v}).", "Stolen phone, IMEI {v}.", "IMEI no. - {v}", "Trade-in device IMEI {v} verified."]
+  values: ["<fn:luhn_hw15>", "<fn:luhn_hw15>", "<fn:luhn_hw15>"]
+license_plate:
+  domains: [transportation, law_enforcement, insurance]
+  cues: ["license plate", "plate number", "registration plate", "number plate", "plate", "plate no.", "license plate number", "tag number", "vehicle plate", "tags"]
+  frames: ["License plate: {v}", "Plate {v} was scanned at the toll.", "The car with plate number {v} was parked illegally.", "Number plate - {v}", "A silver sedan, tag {v}, left the scene.", "Please enter the plate ({v}) at the garage kiosk.", "Parking citation issued to plate {v}."]
+  values: ["<L:3> <d:3>", "<d:1><L:3><d:3>", "<L:2><d:2> <L:3>", "<L:3>-<d:4>", "<L:2> <d:4>", "<L:3><d:4>", "<d:3>-<L:3>", "<L:2>-<L:2>-<d:3>", "<L:1><d:3><L:3>"]
+vehicle_vin:
+  domains: [transportation, insurance, law_enforcement]
+  cues: ["VIN", "vehicle identification number", "VIN number", "chassis number", "vehicle VIN", "VIN #", "frame number", "vehicle ID number"]
+  frames: ["VIN: {v}", "The VIN {v} was decoded as a 2019 model.", "Check the VIN ({v}) on the dashboard plate.", "Chassis number - {v}", "Recall applies to VIN {v}.", "Insure vehicle VIN {v}."]
+  values: ["<fn:vin>", "<fn:vin>", "VIN-<fn:vin>", "VIN#<fn:vin>"]
+vehicle_registration:
+  domains: [transportation, insurance, government]
+  cues: ["registration number", "vehicle registration", "registration no.", "reg number", "vehicle registration number", "registration certificate number", "RC number", "car registration", "registration #"]
+  frames: ["Registration number: {v}", "Vehicle registration {v} expires in May.", "Registration no. {v} appears on the certificate.", "Renew registration {v} online.", "The registration certificate, number {v}, is on file.", "Registered under {v}."]
+  values: ["VRN<d:8>", "REG#<d:8>", "CRI-<d:8>", "MOTOR-VEHICLE-REG-<d:8>", "<L:2>-<d:2>-<L:2>-<d:4>", "<d:7>", "<L:3><d:7>", "<L:2><d:8>", "<d:3>-<d:5>"]
+fingerprint:
+  domains: [law_enforcement, government]
+  cues: ["fingerprint", "fingerprint ID", "fingerprint record", "ten-print", "AFIS number", "fingerprint template", "fingerprint hash", "FP ID", "latent print ID"]
+  frames: ["Fingerprint ID: {v}", "AFIS returned a match on {v}.", "Fingerprint record {v} was uploaded.", "Ten-print card {v} is on file.", "Print - {v}", "Latent print {v} was compared to the database."]
+  values: ["TENPRINT-<d:7>", "DFN-<d:6>", "SFT<d:7>", "AFIS-<d:7>", "FP-<d:8>", "fingerprint_<d:6>.dat", "<h:24>"]
+biometric_facial_recognition:
+  domains: [government, it_devops, law_enforcement]
+  cues: ["face scan", "facial recognition ID", "faceprint", "face template", "facial scan record", "face ID enrollment", "facial biometric record", "face match ID", "facial recognition data", "selfie template", "face enrollment ID", "face gallery ID"]
+  frames: ["Face template: {v}", "Faceprint {v} was matched at the gate.", "Facial scan record - {v}", "The enrollment image was saved as {v}.", "Face match ID {v} exceeded the threshold.", "Delete facial recognition data {v} on request.", "Face enrollment {v} created at the kiosk.", "Door access matched facial template {v}.", "The vendor deleted faceprint {v} per GDPR.", "Photo hash for the selfie check: {v}.", "Gallery entry {v} was flagged as a possible match.", "Liveness check passed for scan {v}.", "Retention policy applies to face scan {v}.", "Portrait template stored as {v}."]
+  values: ["FACEPRINT-<d:7>", "faceprint_<d:7>.png", "FMR-<d:7>", "facial_scan_<d:7>.bin", "FACE-<d:8>", "<m:32>", "face_tpl_<d:6>.dat", "FRT-<d:7>"]
+biometric_voiceprint:
+  domains: [banking, customer_support, government]
+  cues: ["voiceprint", "voice template", "voice ID", "voice biometric", "speaker ID", "voice signature", "voiceprint enrollment", "voice recognition record"]
+  frames: ["Voiceprint: {v}", "Voice template {v} was enrolled during the call.", "Speaker verification matched {v}.", "Voice biometric record - {v}", "Delete voiceprint {v} per the customer's request."]
+  values: ["voice_template_<d:4>.dat", "VOICE-IDENTITY<d:7>", "VP-<d:7>", "voiceprint_<d:6>.wav", "VID-<d:7>", "<m:28>"]
+biometric_iris_scan:
+  domains: [government, law_enforcement]
+  cues: ["iris scan", "retina scan", "iris template", "iris ID", "iris biometric", "iris code", "iris record", "retinal scan ID"]
+  frames: ["Iris scan: {v}", "Iris template {v} was enrolled at the border.", "Retina scan record - {v}", "Iris code {v} matched the watchlist.", "Delete iris biometric {v}."]
+  values: ["IRIS-<d:6>", "IRISID<d:7>", "iris_scan_<d:6>.dat", "IRIS-TPL-<d:6>", "BIO-IRIS-<d:7>", "<h:32>"]
+biometric_identifier:
+  cues: ["biometric ID", "biometric identifier", "biometric code", "bio ID", "biometric record number", "biometric enrollment ID", "biometric reference"]
+  frames: ["Biometric ID: {v}", "Biometric identifier {v} was issued at enrollment.", "Enrollment under biometric ID {v}.", "Biometric record - {v}", "Bio code {v} is linked to the badge."]
+  values: ["BIO-<d:10>", "M<d:11>", "BIO<d:8>", "<d:12>", "B-<d:9>"]

@@ -1,4 +1,4 @@
-"""Loader and validator for the registry of new entities (train/dataset/new_entities.yaml). No policy here."""
+"""Loader and validator for the registry of new entities (train/dataset/data/new_entities.yaml). No policy here."""
 from __future__ import annotations
 
 from pathlib import Path

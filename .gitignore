@@ -105,13 +105,8 @@ ipython_config.py
 # Machine-learning artifacts
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Model weights — large, downloaded from S3 / RunPod at runtime.
-# (Keep `models/__init__.py` and `models/schemas.py` tracked; only ignore
-# weight subdirectories and binary checkpoints.)
-models/pii_gliner/
-models/fine_tuned/
-models/checkpoints/
-models/cache/
+# Model weights and training runs: large, never in git (README.md, 'Model weights').
+/models/
 checkpoints/
 
 # Common ML weight & checkpoint formats — ignore at any depth.
@@ -147,9 +142,8 @@ multirun/                # Hydra multirun
 catboost_info/
 lightgbm_info/
 
-# Generated training data — regenerate via `python train/generate_data.py`.
-train/data/
-train/datasets/
+# Built and downloaded training data: rebuild with train/dataset/build_dataset.py.
+/train/data/
 data/raw/
 data/processed/
 data/interim/
@@ -173,12 +167,7 @@ train/**/manifest*.json
 # Project-specific generated artifacts
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Validation / benchmark dumps — written per-run by scripts/verify_and_debug_pipeline.py
-# Keep `tests/fixtures/validation_dataset.csv` (the input fixture) tracked.
-scripts/validation_results_*.csv
-scripts/validation_failures_*.csv
-validation_results_*.csv
-validation_failures_*.csv
+# Benchmark output.
 benchmark_*.json
 benchmark_*.csv
 results_*.json
@@ -188,13 +177,10 @@ results_*.csv
 /Validation*.csv
 /Validation*.json
 /Validation*.parquet
-# The combined 7k validation set and its source files: local only, never committed.
-/validation/
+# The main test set: local only.
+/data/validation/
 
-# Smoke / ad-hoc test scripts and their fixtures.
-# Smoke tests are local, throw-away verification scripts (Group A/B/C
-# triage runs, regex pattern probes, etc.) — they live in the dev tree
-# but should never be committed to the shared repo.
+# Ad-hoc test scripts.
 smoke_test*.py
 smoke_test*.json
 smoke_test*.csv

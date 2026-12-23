@@ -1,0 +1,107 @@
+# Document styles. kind prose: {units} = the sentences; kv: {pairs} = key/value lines; record: {table} = header line + data line.
+# w = sampling weight; noise = allowed noise transforms (default all). {p:name} = untagged pool item, {~first}/{@last}/{~name} = tagged person name.
+email:
+  kind: prose
+  w: 3
+  unit_sep: ["\n\n", "\n", " ", "\n"]
+  layouts:
+    - "Subject: {p:subject}\n\n{p:greeting} {~first},\n\n{lead}{units}\n\n{p:closing},\n{~first}"
+    - "Subject: {p:subject}\n\nDear {~last_t},\n\n{lead}{units}\n\nKind regards,\n{p:team}"
+    - "From: {p:team}\nSubject: {p:subject}\n\n{lead}{units}\n\n{p:closing}"
+    - "Hello,\n\n{lead}{units}\n\n{p:closing},\n{~name}"
+    - "Subject: Re: {p:subject}\n\n{p:greeting} {~first},\n\n{units}\n\n{p:closing}"
+chat:
+  kind: prose
+  w: 2
+  unit_sep: ["\n", "\n", " "]
+  unit_prefix: ["{p:speaker_a}: ", "{p:speaker_b}: ", "{p:speaker_a}: ", "", "> "]
+  layouts:
+    - "{p:speaker_a}: {p:chat_open}\n{units}\n{p:speaker_b}: {p:chat_close}"
+    - "{units}"
+    - "{p:speaker_b}: {p:chat_open}\n{units}"
+    - "{lead}{units}\nthanks"
+narrative:
+  kind: prose
+  w: 3
+  unit_sep: [" ", " ", "\n\n", " Additionally, ", " Also, ", " Separately, "]
+  layouts:
+    - "{lead}{units}"
+    - "{lead}{units} {p:narrative_tail}"
+    - "{p:narrative_open} {units}"
+    - "{units}"
+meeting_note:
+  kind: prose
+  w: 2
+  unit_sep: ["\n", "\n", "\n"]
+  unit_prefix: ["- ", "* ", "Action: ", "Note: ", "\u2022 "]
+  layouts:
+    - "Meeting notes - {p:topic}\nAttendees: {~name}, {~name}\n{lead}\n{units}"
+    - "{p:topic} sync\n{units}\nNext steps: {p:next_step}"
+    - "MINUTES\nTopic: {p:topic}\n{units}"
+ticket:
+  kind: prose
+  w: 2
+  unit_sep: ["\n", "\n\n", " "]
+  layouts:
+    - "Ticket {p:ticketno} | Priority: {p:priority} | Status: {p:status}\nSummary: {p:subject}\n\n{lead}{units}"
+    - "[{p:ticketno}] {p:subject}\n\nDescription:\n{units}\n\nResolution: {p:next_step}"
+    - "{p:ticketno}\nReporter: {~name}\n{lead}{units}\nStatus: {p:status}"
+form:
+  kind: kv
+  w: 3
+  key_forms: [title, title, plain, upper, lower]
+  pairs: ["{key}: {v}", "{key}: {v}", "{key} : {v}", "{key}\t{v}", "{key} - {v}", "{key}: *{v}*", "{key}:  {v}"]
+  pair_sep: "\n"
+  layouts:
+    - "{p:form_title}\n{pairs}"
+    - "{p:form_title}\n--------------------\n{pairs}\n--------------------"
+    - "{pairs}"
+    - "=== {p:form_title} ===\n{pairs}\nSignature: ______________"
+json:
+  kind: kv
+  w: 2
+  escape: json
+  noise: [typo]
+  key_forms: [snake, camel, snake, kebab, upper_snake]
+  pairs: ["\"{key}\": \"{v}\"", "\"{key}\":\"{v}\"", "\"{key}\" : \"{v}\""]
+  pair_sep: ",\n  "
+  layouts:
+    - "{{\n  {pairs}\n}}"
+    - "{{\"record\": {{\n  {pairs}\n}}}}"
+    - "{{\n  \"type\": \"{p:json_type}\",\n  {pairs}\n}}"
+    - "[{{\n  {pairs}\n}}]"
+log:
+  kind: kv
+  w: 2
+  noise: [typo, double_space]
+  key_forms: [snake, snake, kebab, lower]
+  pairs: ["{key}={v}", "{key}=\"{v}\"", "{key}: {v}", "[{key}:{v}]", "{key}={v};"]
+  pair_sep: "\n"
+  line_prefix: "{p:level} {p:svc}: "
+  layouts:
+    - "{pairs}"
+    - "{pairs}\nINFO {p:svc}: request complete status=200"
+csv:
+  kind: record
+  w: 2
+  noise: [typo]
+  key_forms: [snake, title, lower, plain]
+  cell_sep: ","
+  head_prefix: ""
+  head_suffix: ""
+  row_prefix: ""
+  row_suffix: ""
+  quote_if_contains: [",", "\""]
+  layouts: ["{table}", "{table}", "# export\n{table}"]
+table:
+  kind: record
+  w: 2
+  noise: [typo]
+  key_forms: [title, upper, plain, lower]
+  cell_sep: " | "
+  head_prefix: "| "
+  head_suffix: " |"
+  row_prefix: "| "
+  row_suffix: " |"
+  rule: "|{cells}|"
+  layouts: ["{table}", "{p:topic}\n{table}"]

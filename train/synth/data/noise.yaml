@@ -1,0 +1,14 @@
+# Human noise on UNTAGGED text only (context words, punctuation, whitespace): tagged values are never touched, so spans stay exact.
+transforms: [case, typo, double_space, unicode, linebreak]
+upper: 0.03                      # whole passage context in capitals
+lower: 0.05                      # whole passage context in lower case
+typo: 0.10                       # passage gets 1..max_typos context-word typos
+max_typos: 2
+typo_ops: [swap, drop, dup]
+double_space: 0.04               # per untagged piece
+unicode: 0.06
+linebreak: 0.04
+unicode_map:
+  "'": ["\u2019"]
+  " - ": [" \u2013 ", " \u2014 "]
+  "...": ["\u2026"]

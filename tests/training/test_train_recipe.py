@@ -1,4 +1,4 @@
-"""Training recipe (T9, BM-060): settings are data, the best checkpoint is chosen by F1, runs are recorded, production is protected.
+"""Training recipe: settings are data, the best checkpoint is chosen by F1, runs are recorded, production is protected.
 Run: .venv/bin/python -m pytest tests/test_train_recipe.py -q"""
 import json
 import sys
@@ -10,14 +10,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 import train_recipe as T  # noqa: E402
 
-RECIPE = ROOT / "train/finetune_recipe_nvidia.yaml"
+RECIPE = ROOT / "train/configs/finetune.yaml"
 
 
 def test_recipe_encodes_the_plan_for_every_hardware_choice():
     for hw in ("a100", "gpu24", "gpu24_small", "cpu_smoke"):
         r = T.load_recipe(RECIPE, hw)
         assert r["base_model"] == "nvidia/gliner-PII" and r["select_by"] == "f1"
-        assert (r["lr"], r["others_lr"], r["epochs"], r["warmup_ratio"]) == (1e-5, 5e-5, 3, 0.1)
+        assert (r["lr"], r["others_lr"], r["epochs"], r["warmup_ratio"]) == (1e-5, 5e-5, 2, 0.1)
         assert r["max_types"] == 25 and r["max_neg_type_ratio"] == 1 and r["save_limit"] is None
         assert r["hardware"] == hw and r["batch_size"] >= 1 and r["grad_accum"] >= 1
 
@@ -66,32 +66,32 @@ def test_pick_best_checkpoint_by_f1_with_a_deterministic_tie_rule():
         T.pick_best({})
 
 
-def test_output_folder_must_be_new_and_never_the_production_model(tmp_path):
+def test_output_folder_must_be_new_and_never_a_served_model(tmp_path):
     prod = tmp_path / "models" / "pii_gliner"
     prod.mkdir(parents=True)
-    with pytest.raises(T.RecipeError, match="production"):
-        T.check_out_dir(prod, production=prod)
-    with pytest.raises(T.RecipeError, match="production"):
-        T.check_out_dir(tmp_path / "models" / ".." / "models" / "pii_gliner", production=prod)
+    with pytest.raises(T.RecipeError, match="config.yaml"):
+        T.check_out_dir(prod, served=[prod])
+    with pytest.raises(T.RecipeError, match="config.yaml"):
+        T.check_out_dir(tmp_path / "models" / ".." / "models" / "pii_gliner", served=[prod])
     used = tmp_path / "run1"
     used.mkdir()
     (used / "x.bin").write_text("x")
     with pytest.raises(T.RecipeError, match="not empty"):
-        T.check_out_dir(used, production=prod)
-    T.check_out_dir(tmp_path / "run2", production=prod)                    # new folder is fine
+        T.check_out_dir(used, served=[prod])
+    T.check_out_dir(tmp_path / "run2", served=[prod])                    # new folder is fine
     empty = tmp_path / "empty"
     empty.mkdir()
-    T.check_out_dir(empty, production=prod)                                 # empty existing folder is fine
+    T.check_out_dir(empty, served=[prod])                                 # empty existing folder is fine
 
 
 def test_run_record_ties_the_model_to_its_data_code_settings_and_versions(tmp_path):
     data = tmp_path / "d"
     data.mkdir()
-    (data / "manifest.json").write_text(json.dumps({"version": "train_v3", "file_sha256": {"train_gliner.json": "abc"}}), encoding="utf-8")
+    (data / "manifest.json").write_text(json.dumps({"version": "dataset", "file_sha256": {"train_gliner.json": "abc"}}), encoding="utf-8")
     r = T.load_recipe(RECIPE, "a100")
     rec = T.build_run_record(r, data_dir=data, seed=5, versions={"gliner": "0.2.30", "torch": "2.x"}, code_state={"commit": "deadbeef", "dirty": ["train/x.py"]},
                              train_examples=10, dev_examples=2, elapsed_s=12.345, checkpoint_scores=None)
-    assert rec["dataset"]["version"] == "train_v3" and len(rec["dataset"]["manifest_sha256"]) == 64
+    assert rec["dataset"]["version"] == "dataset" and len(rec["dataset"]["manifest_sha256"]) == 64
     assert rec["recipe"]["lr"] == 1e-5 and rec["seed"] == 5 and rec["versions"]["gliner"] == "0.2.30"
     assert rec["code"]["commit"] == "deadbeef" and rec["train_examples"] == 10 and rec["elapsed_s"] == 12.3
     json.dumps(rec)                                                         # must be serialisable
@@ -138,9 +138,3 @@ def test_no_checkpoints_is_an_error_and_an_existing_best_folder_is_not_overwritt
     (run / "best").mkdir()
     with pytest.raises(T.RecipeError, match="best"):
         T.select_and_record(run, lambda p: 0.5)
-
-
-def test_explicit_base_model_wins_over_the_recipe_and_the_default_defers_to_it():
-    r = {"base_model": "nvidia/gliner-PII"}
-    assert T.resolve_base_model("/pod/models/nvidia_gliner_pii", "urchade/gliner_large-v2.1", r) == "/pod/models/nvidia_gliner_pii"
-    assert T.resolve_base_model("urchade/gliner_large-v2.1", "urchade/gliner_large-v2.1", r) == "nvidia/gliner-PII"

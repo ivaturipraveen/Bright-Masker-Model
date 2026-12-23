@@ -1,0 +1,71 @@
+medical_record_number:
+  domains: [healthcare]
+  cues: ["MRN", "medical record number", "chart number", "patient ID", "medical record no.", "patient chart number", "hospital number", "record number (MRN)", "patient record number", "UR number", "health record number", "case note number", "MR#", "patient number", "MRN #", "hospital record number", "chart no."]
+  frames: ["MRN: {v}", "MRN {v} was pulled for the visit.", "Chart {v} needs a signature from the attending.", "Patient ID {v} is not found in the system.", "The medical record number is {v}; please verify at registration.", "Merged duplicate charts under MRN {v}.", "Hospital number {v}", "Pull the chart for patient {v}.", "Record #{v} has been updated with the new allergy.", "Please verify the patient with MRN {v} at the bedside.", "Lab results for MRN {v} are ready.", "Chart note filed under {v}.", "The wristband shows record number {v}.", "Duplicate record found: {v}.", "Radiology order linked to MRN {v}.", "Sticker label: MRN {v}", "Registration created medical record {v}.", "Transfer summary for patient {v}.", "Referral for chart {v} sent to cardiology."]
+  values: ["MRN<d:7>", "<d:7>", "<d:8>", "MR-<d:6>", "<L:1><d:7>", "<d:3>-<d:3>-<d:3>", "<d:10>", "MRN-<d:8>", "<L:3>-<d:2>-<d:5>", "<d:6>-<d:2>"]
+health_plan_beneficiary_number:
+  domains: [healthcare, insurance]
+  cues: ["member ID", "plan member ID", "health plan beneficiary number", "subscriber ID", "beneficiary ID", "Medicare number", "Medicaid ID", "insurance member number", "group member ID", "health insurance ID", "MBI", "policy member number", "plan ID", "member #", "insurance ID", "member number on the card", "plan subscriber number"]
+  frames: ["Member ID: {v}", "Subscriber ID {v} is active through December.", "The Medicare number is {v}.", "Eligibility check failed for member {v}.", "Insurance card shows member number {v}.", "Beneficiary {v} was enrolled last quarter.", "Please read the plan member ID ({v}) from the front of your card.", "Medicaid ID - {v}", "Verify coverage for member {v}.", "The card lists subscriber number {v}.", "Claim was denied for member ID {v}.", "Prior auth requested for beneficiary {v}.", "Enrollment file includes member {v}.", "Group plan ID {v} is active.", "Enter the ID from your insurance card: {v}.", "Eligibility response for {v}: active.", "Copay applies to member {v}.", "Medicare beneficiary identifier: {v}"]
+  values: ["<L:3><d:9>", "<d:11>", "<d:9>", "<L:1><d:8>", "<d:1><L:1><A:1><d:1>-<L:1><A:1><d:1>-<L:2><d:2>", "<L:3>-<d:4>-<d:4>-<d:2>", "AET-<d:4>-<d:4>-<d:2>", "PLAN-MEMBER-<d:8>", "<L:2><d:10>", "<d:3>-<d:2>-<d:4>-A", "XZ<d:9>"]
+insurance_policy_number:
+  domains: [insurance]
+  cues: ["policy number", "policy no.", "insurance policy number", "policy ID", "auto policy number", "homeowner policy #", "coverage policy", "policy reference", "policy #"]
+  frames: ["Policy number: {v}", "Policy {v} renews on the first of the month.", "Please include policy no. {v} in your reply.", "Coverage under policy {v} lapsed.", "Auto policy {v} was cancelled at the owner's request.", "Your policy ({v}) covers water damage.", "Policy ID - {v}"]
+  values: ["POL-<d:8>", "<L:3>-<d:7>", "P<d:9>", "<d:3>-<d:3>-<d:3>", "<L:2><d:8>", "PLCY<d:8>", "<d:10>", "<L:2>-<d:6>-<L:1>", "HO-<d:7>", "<d:4>-<d:6>"]
+billing_number:
+  domains: [healthcare, banking, telecom, retail]
+  cues: ["billing number", "invoice number", "billing code", "bill number", "statement number", "billing account number", "billing ID", "invoice no.", "patient account number", "billing reference"]
+  frames: ["Billing number: {v}", "Invoice {v} is overdue.", "Please quote bill number {v} when paying.", "Statement no. {v} was mailed on the first.", "Patient account {v} shows a balance.", "Billing ID - {v}", "The bill, reference {v}, was reissued."]
+  values: ["BILL<d:8>", "INV-<d:7>", "<d:9>", "BN-<d:6>-<d:3>", "ACCT<d:8>", "BILLING-CODE-<d:9>", "<d:8>", "CUSTOMER-BILLING<d:9>", "<L:3><d:7>"]
+medical_license_number:
+  domains: [healthcare]
+  cues: ["medical license number", "physician license number", "state medical license", "license no. (medical)", "nursing license", "MD license", "practitioner license", "pharmacy license number", "state license number", "clinician license", "RN license"]
+  frames: ["Medical license: {v}", "License number {v} is active in two states.", "The physician's license ({v}) expires next June.", "Verified nursing license {v} with the state board.", "Pharmacy license - {v}", "Credentialing requires license no. {v}.", "State medical license {v} was renewed."]
+  values: ["<L:2><d:7>", "<L:1><d:6>", "MD<d:6>", "<d:7>", "ML-<L:2>-<d:7>", "RN<d:7>", "CLN<d:7>", "PHARMACY-LICENSE-<d:7>", "<L:1>-<d:6>"]
+dea_number:
+  domains: [healthcare]
+  cues: ["DEA number", "DEA registration number", "DEA no.", "DEA #", "prescriber DEA", "DEA registration", "DEA license", "controlled substance registration", "prescriber registration number", "DEA reg. no.", "DEA ID"]
+  frames: ["DEA number: {v}", "The prescription lists DEA {v}.", "Prescriber's DEA registration {v} was verified.", "DEA no. {v} is required for controlled substances.", "Pharmacy rejected the order: invalid DEA {v}.", "Controlled substance orders need DEA {v}.", "The pharmacist checked the DEA number {v} against the registry.", "Prescriber ID (DEA): {v}"]
+  values: ["<fn:dea>"]
+npi_number:
+  domains: [healthcare, insurance]
+  cues: ["NPI", "NPI number", "National Provider Identifier", "provider NPI", "NPI #", "individual NPI", "billing NPI", "rendering NPI", "NPI no."]
+  frames: ["NPI: {v}", "Rendering provider NPI {v} is missing from the claim.", "The National Provider Identifier is {v}.", "Billing NPI - {v}", "Claim rejected: NPI {v} is not enrolled.", "Dr. on the claim has NPI {v}."]
+  values: ["<fn:npi>"]
+medical_condition:
+  domains: [healthcare, insurance]
+  cues: ["diagnosis", "medical condition", "condition", "primary diagnosis", "history of", "chronic condition", "dx", "problem list", "reason for visit", "presenting complaint", "comorbidity"]
+  frames: ["Diagnosis: {v}", "The patient has a history of {v}.", "She was diagnosed with {v} last spring.", "Admitted for management of {v}.", "Problem list: {v}", "Primary dx - {v}", "Referred for follow-up of {v}.", "He is being treated for {v}."]
+  values: ["<pool:condition>"]
+medical_procedure:
+  domains: [healthcare, insurance]
+  cues: ["procedure", "surgery", "operation", "planned procedure", "performed procedure", "surgical history", "intervention", "scheduled procedure", "treatment performed"]
+  frames: ["Procedure: {v}", "The patient underwent {v} on Tuesday.", "Scheduled for {v} next month.", "Prior authorization is required for {v}.", "Surgical history includes {v}.", "Post-op note after {v}: stable.", "He is recovering from {v}."]
+  values: ["<pool:procedure>"]
+medication_name:
+  domains: [healthcare]
+  cues: ["medication", "drug", "prescription", "medicine", "prescribed medication", "drug name", "current medications", "rx", "med", "active medication", "medication name"]
+  frames: ["Medication: {v}", "She takes {v} every morning.", "Prescribed {v} for the infection.", "Please refill {v} at the pharmacy.", "Current medications: {v}", "He was started on {v} last week.", "Allergic reaction to {v}.", "The patient stopped {v} due to side effects.", "{v} {@medication_dosage} was added to the plan.", "Continue {v}; dose {@medication_dosage}."]
+  values: ["<pool:drug>", "<pool:drug>", "<pool:drug>", "<pool:drug> <num:5-500> mg", "<pool:drug> <num:5-500>mg", "<pool:drug> <num:1-100> mcg", "<pool:drug> <num:10-250> ml"]
+medication_dosage:
+  domains: [healthcare]
+  cues: ["dosage", "dose", "dose and frequency", "sig", "directions", "dosing", "prescribed dose", "strength", "regimen", "administration", "how to take", "dose per day", "strength and frequency", "prescription directions"]
+  frames: ["Dosage: {v}", "Take {v}.", "The prescribed dose is {v}.", "Sig: {v}", "Directions: take {v} by mouth.", "Reduced to {v} after the lab results.", "Administer {v} as needed for pain.", "Dose and frequency - {v}", "The nurse gave {v} at 8am.", "Take {@medication_name} {v}.", "Prescribed {@medication_name}, {v}.", "{@medication_name}: {v}", "Switched {@medication_name} to {v} after the lab results.", "Increase to {v} if tolerated.", "Hold the evening dose; resume {v} tomorrow.", "The label reads: {v}.", "Tapering schedule: {v}.", "Pediatric dose is {v}.", "Maximum {v} per day.", "Dispense {v}, 30 day supply.", "Instructions: {v}", "Patient confused about whether to take {v}.", "Renal adjustment: {v}."]
+  values: ["<num:5-900> mg <ch:daily|twice daily|at bedtime|every 8 hours|with meals|once weekly|every 12 hours>", "<num:25-900> mcg <ch:daily|twice daily|with meals>", "<num:1-3> tablets <ch:daily|twice daily|at bedtime>", "<num:10-250> IU <ch:at bedtime|daily|weekly>", "<num:1-20> ml <ch:once daily|three times daily>", "0.<num:1-9> mg <ch:every 8 hours|daily>", "<num:100-800> g weekly", "<num:5-500> mg", "<num:1-2> capsules <ch:every 6 hours|twice a day>"]
+clinical_date:
+  domains: [healthcare, insurance]
+  cues: ["admission date", "discharge date", "date of service", "procedure date", "visit date", "admitted on", "discharged on", "date of surgery", "appointment date", "DOS", "collection date", "onset date", "encounter date", "date seen"]
+  frames: ["Admission date: {v}", "The patient was admitted on {v}.", "Discharged on {v} in stable condition.", "Date of service: {v}", "Surgery took place on {v}.", "She was seen in clinic on {v}.", "Symptoms began {v}.", "Follow-up visit scheduled for {v}.", "Labs collected {v}."]
+  styles_exclude: [log]
+  values: ["<date:%m/%d/%Y;recent>", "<date:%Y-%m-%d;recent>", "<date:%B %d, %Y;recent>", "<date:%d %b %Y;recent>", "<date:%d/%m/%Y;recent>", "<date:%b %d, %Y;recent>", "<date:%a, %d %b %Y;recent>", "<date:%d.%m.%Y;recent>", "<date:%d_%b_%Y;recent>"]
+hospital_name:
+  domains: [healthcare, insurance]
+  cues: ["hospital", "medical center", "facility", "treating facility", "admitting hospital", "referring hospital", "clinic", "health system", "hospital name", "care facility"]
+  frames: ["Admitted to {v}.", "She was transferred to {v} by ambulance.", "Hospital: {v}", "The records came from {v}.", "Discharged from {v} yesterday.", "Referring facility - {v}.", "He works as a nurse at {v}."]
+  values: ["<pool:hospital_pre> <ch:Hospital|Medical Center|Health System|Regional Hospital|Clinic|Memorial Hospital>", "<pool:hospital_pre> <ch:Urgent Care|Rehabilitation Hospital|Children's Hospital|Surgical Center>", "<ch:St.|Saint|Mount|Our Lady of> <faker:first_name;en_US;single> <ch:Hospital|Medical Center>", "<faker:last_name;en_US;single> <ch:General Hospital|Memorial Hospital|Community Hospital>"]
+insurance_company_name:
+  domains: [insurance, healthcare]
+  cues: ["insurance company", "insurer", "carrier", "insurance provider", "health plan", "underwriter", "payer", "insurance carrier", "coverage provider"]
+  frames: ["Insurer: {v}", "Coverage is provided by {v}.", "Claim submitted to {v}.", "The patient is insured through {v}.", "Carrier - {v}", "{v} denied the prior authorization.", "She switched to {v} in January."]
+  values: ["<ch:Aetna|Cigna|Humana|Blue Cross Blue Shield|UnitedHealthcare|Kaiser Permanente|Anthem|Allstate|State Farm|Progressive|GEICO|Prudential|MetLife|Travelers|Liberty Mutual|Nationwide|AXA|Allianz|Zurich|Bupa>", "<pool:company_stem> <ch:Insurance|Assurance|Mutual|Life|General Insurance|Indemnity>", "<pool:hospital_pre> <ch:Health Plan|Insurance Group>"]
