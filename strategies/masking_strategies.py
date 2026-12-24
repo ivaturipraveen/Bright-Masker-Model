@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
+import string
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -14,6 +16,32 @@ def _render(template: str, token_map: dict) -> str:
             return f"{{{key}}}"
 
     return template.format_map(_SafeDict(token_map))
+
+
+# Every entity format in entities_config.yaml is "[LABEL {n}]". The global MASK_TOKEN_STYLE (Python str.format syntax, literal braces doubled)
+# re-renders those without touching the per-entity data; any other format (partial, hash, client-defined) is left exactly as written.
+_CANONICAL = re.compile(r"^\[(?P<label>[^\[\]{}]+?) \{n\}\]$")
+_N = "\x00N\x00"
+
+
+def validate_style(style: str) -> None:
+    """A style is empty (keep the entity formats) or uses exactly the fields {label} and {n}. Raises ValueError."""
+    if not style:
+        return
+    try:
+        fields = [f for _, f, _, _ in string.Formatter().parse(style) if f is not None]
+    except ValueError as exc:
+        raise ValueError(f"mask_token_style is not a valid format string: {exc}") from exc
+    if sorted(fields) != ["label", "n"]:
+        raise ValueError(f"mask_token_style must contain {{label}} and {{n}} once each and nothing else (got {fields})")
+
+
+def restyle(template: str, style: str) -> str:
+    m = _CANONICAL.match(template) if style else None
+    if not m:
+        return template
+    out = style.format(label=m["label"].strip().replace(" ", "_"), n=_N)
+    return out.replace("{", "{{").replace("}", "}}").replace(_N, "{n}")
 
 
 def build_token_map(original: str, entity_id: str, faker: "Faker") -> dict:

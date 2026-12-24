@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Read a single value from .env without sourcing it (avoids () issues in values).
 _env_val() {
-  grep -E "^${1}=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^["'\'']//; s/["'\'']$//'
+  grep -E "^${1}=" .env 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r' | sed 's/^["'\'']//; s/["'\'']$//' || true      # a missing key or file is an empty value, not an error
 }
 
 VENV=".venv"
@@ -47,11 +47,16 @@ fi
 # ── 5. S3 model weights ───────────────────────────────────────────────────────
 # System env (RunPod env vars panel) takes priority over .env file
 S3_BUCKET="${S3_BUCKET:-$(_env_val S3_BUCKET)}"
-S3_MODEL_PREFIX="${S3_MODEL_PREFIX:-$(_env_val S3_MODEL_PREFIX)}"
-MODEL_DIR="${FINE_TUNED_MODEL_PATH:-$(_env_val FINE_TUNED_MODEL_PATH)}"
-MODEL_DIR="${MODEL_DIR:-models/pii_gliner}"
 S3_BUCKET="${S3_BUCKET:-brightmasker}"
-S3_MODEL_PREFIX="${S3_MODEL_PREFIX:-models/pii_gliner}"
+# Weights folder and S3 folder of the model chosen with MODEL_MODE (model_profiles.yaml); a wrong setting stops here
+WEIGHTS="$("$VENV/bin/python" -c "
+import os
+from dotenv import load_dotenv
+load_dotenv('.env')
+from model_profile import weights_source
+print('\n'.join(weights_source(os.environ)))")"
+MODEL_DIR="$(echo "$WEIGHTS" | sed -n 1p)"
+S3_MODEL_PREFIX="$(echo "$WEIGHTS" | sed -n 2p)"
 
 MODEL_BIN="$MODEL_DIR/pytorch_model.bin"
 
@@ -78,6 +83,7 @@ if [ ! -f "$MODEL_BIN" ]; then
     --include "tokenizer_config.json" \
     --no-progress
 
+  [ -f "$MODEL_BIN" ] || { echo "ERROR: no weights at s3://${S3_BUCKET}/${S3_MODEL_PREFIX}/" >&2; exit 1; }
   echo "  Model downloaded: $MODEL_DIR"
 else
   echo "  Model weights found at $MODEL_DIR — skipping S3 download."

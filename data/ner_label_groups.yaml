@@ -1,0 +1,18 @@
+# The label groups GLiNER is called with on CPU/MPS: one parallel call per group. On CUDA, and for a model with `ner_single_call` in
+# model_profiles.yaml (nvidia), all labels go in one call, in this order.
+# Keep a group at 25 labels or fewer: more labels per call lower GLiNER's accuracy on CPU. An entity of the active profile that is in no group here
+# is put into overflow batches of 25 in the order of entities_config.yaml. An id that the active profile does not have is skipped.
+# The order inside a group is the order of the labels in the GLiNER prompt; changing it can change scores, so measure before editing.
+groups:
+  # People + contact (21)
+  - [person_name, physician_name, date_of_birth, physical_characteristics, signature, username, race, racial_ethnic_origin, religion, biometric_facial_recognition, biometric_iris_scan, biometric_voiceprint, biometric_dna, fingerprint, phone_number, fax_number, email_address, url_with_pii, ip_address, device_identifier, cookie_session_token]
+  # Address (small, so city_name gets full attention) (5)
+  - [street_address, city_name, us_state, zipcode, precise_geolocation]
+  # Government IDs + medical + employment (24)
+  - [ssn, passport_number, drivers_license, state_id_number, tax_id_number, medical_license_number, dea_number, npi_number, license_plate, vehicle_vin, vehicle_registration, application_id, medical_record_number, health_plan_beneficiary_number, insurance_policy_number, medication_name, clinical_date, insurance_company_name, hospital_name, employee_id, organization_name, employment_history, performance_evaluation, bart_employee_id]
+  # Financial (19)
+  - [bank_account_number, bank_routing_number, credit_card_number, card_expiration_date, card_last4, card_type, card_track_data, card_pin, card_cryptogram, card_iin_bin, card_holder_name, card_service_code, iban, swift_bic_code, financial_amount, transaction_id, merchant_id, terminal_id, billing_number]
+  # Legal + criminal records (21)
+  - [case_number, claim_number, court_name, law_firm_name, incident_report, driver_history, arrest_record, chri, fbi_number, incarceration_info, parole_record, probation_record, supervised_release, warrant_data, wanted_person_report, foreign_fugitives, gang_terrorist_member, sex_offender_report, missing_person_report, protection_orders, identity_theft_victims]
+  # Education + travel + misc (15)
+  - [student_id, university_name, student_records_ferpa, flight_number, booking_reference, hotel_name, bank_name, stolen_articles, stolen_boats, stolen_guns, stolen_license_plate, stolen_securities, stolen_vehicle, password, confidential]

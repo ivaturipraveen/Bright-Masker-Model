@@ -1,0 +1,22 @@
+# When a job word is a private value: only when the text ties it to a person ("Ann Lee, pharmacist", "I work as a nurse", "Occupation: clerk").
+# "Ask your pharmacist" or "Supervisor's signature" says nothing about anybody and stays readable. Used for the earlier training rows and for the test set.
+entity: occupation_title
+
+# Never a job, whatever stands next to it: sides of a contract, parts of a form, teams.
+not_jobs: '(?i)\W*(?:(?:policy ?holder|claimant|applicant|buyer|seller|customer|client|patient|inmate|shipper|consignee|recipient|sender|borrower|lender|tenant|landlord|property owner|authorized representative|dr|occupation|medical|router|admin|provider|healthcare provider)s?|.*\b(?:application|form|information|services?|department|team|staff|personnel|crew|agreement|award|management|onboarding|job|checks|support))\W*'
+
+# Text right before it that says it is somebody's job.
+before:
+- '(?i)\b(?:occupation|profession|job ?title|jobtitle|position|designation|employed|works?|working|worked)\b[\s"''*:=|_\[-]*(?:(?:is|was|of|as|now)\s+)*(?:an?\s+)?(?:[a-z-]+\s+)?$'
+- '(?i)(?:\b(?:i|he|she)\s+(?:am|is|was)|\b(?:i''m|he''s|she''s))\s+(?:now\s+)?an?\s+(?:[a-z-]+\s+){0,2}$'
+- '(?i)\bas\s+an?\s+(?:[a-z-]+\s+){0,2}$'
+- '(?i)\d[- ]years?[- ]old\s+$|\brole of\s+(?:an?\s+)?$'
+
+- '(?i)\b(?:patient|applicant|claimant|client|customer|employee|tenant|landlord|borrower|student|suspect|victim|witness)(?:,| is| was)\s+(?:now\s+)?an?\s+(?:[a-z-]+\s+){0,2}$'
+- '(?i)\b(?:job|role|title)["'']?\s*[:=]\s*["''\[]*$'
+- '(?i)\b(?:occupation|job ?title|role)\b[^\n]*\n(?:[^\n]*\n){0,3}[^\n]*[|,]\s*$'          # a column with that heading
+
+# What may stand between a name and the job, in either order.
+between: '(?i)[\s,|()"*:–—-]*(?:(?:is|was|as|the|our|my|your|dr\.?|mr\.?|ms\.?|mrs\.?)\s+)*(?:an?\s+(?:[a-z-]+\s+){0,3})?'
+cell: '[|,;\t(–—-]'              # a job that fills one cell of a line with a name in another cell
+names: [person_name, first_name, last_name, physician_name, signature, card_holder_name, 'nv:first_name', 'nv:last_name']

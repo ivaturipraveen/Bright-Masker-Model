@@ -109,6 +109,7 @@ ipython_config.py
 # (Keep `models/__init__.py` and `models/schemas.py` tracked; only ignore
 # weight subdirectories and binary checkpoints.)
 models/pii_gliner/
+models/pii_gliner_nvidia/
 models/fine_tuned/
 models/checkpoints/
 models/cache/
@@ -135,19 +136,24 @@ transformers_cache/
 .huggingface/
 
 # Training framework outputs
-runs/                    # TensorBoard
-wandb/                   # Weights & Biases
-mlruns/                  # MLflow
+# TensorBoard
+runs/
+# Weights & Biases
+wandb/
+# MLflow
+mlruns/
 mlartifacts/
 lightning_logs/
 tb_logs/
 ray_results/
-outputs/                 # Hydra default
-multirun/                # Hydra multirun
+# Hydra default
+outputs/
+# Hydra multirun
+multirun/
 catboost_info/
 lightgbm_info/
 
-# Generated training data — regenerate via `python train/generate_data.py`.
+# Generated training data — made by `python train/generate_data.py`.
 train/data/
 train/datasets/
 data/raw/
@@ -155,15 +161,28 @@ data/processed/
 data/interim/
 data/external/
 
+# Dataset and array formats, anywhere. Training / fine-tuning data is never committed.
+# Small test inputs live in tests/fixtures/ (tracked files stay tracked; new ones need `git add -f`).
+*.parquet
+*.arrow
+*.npy
+*.npz
+*.pkl
+*.pickle
+# Any dataset file produced under train/ outside train/data/ (builder outputs, dev/test splits, manifests).
+train/**/*.jsonl
+train/**/*_gliner.json
+train/**/manifest*.json
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Project-specific generated artifacts
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Validation / benchmark dumps — written per-run by Testing/verify_and_debug_pipeline.py
-# Keep `Testing/validation_dataset.csv` (the input fixture) tracked.
-Testing/validation_results_*.csv
-Testing/validation_failures_*.csv
+# Validation / benchmark dumps — written per-run by scripts/verify_and_debug_pipeline.py
+# Keep `tests/fixtures/validation_dataset.csv` (the input fixture) tracked.
+scripts/validation_results_*.csv
+scripts/validation_failures_*.csv
 validation_results_*.csv
 validation_failures_*.csv
 benchmark_*.json
@@ -175,6 +194,8 @@ results_*.csv
 /Validation*.csv
 /Validation*.json
 /Validation*.parquet
+# The combined validation set (8 MB, used by the training leak guard): local only, never committed. The two small fixtures beside it are tracked.
+/data/validation/validation.jsonl*
 
 # Smoke / ad-hoc test scripts and their fixtures.
 # Smoke tests are local, throw-away verification scripts (Group A/B/C
@@ -189,7 +210,7 @@ smoke_test*.txt
 *_smoke_test.py
 inspect_*_samples.py
 scripts/smoke_*
-Testing/smoke_*
+scripts/smoke_*
 tests/smoke_*
 
 # Ad-hoc scratch files
@@ -320,3 +341,9 @@ $RECYCLE.BIN/
 *.pcap
 core
 core.*
+
+# Training-data samples used by tests/training: local only, never committed (the tests skip when absent).
+tests/fixtures/nemotron_tierA_sample.jsonl
+
+# Our written training messages stay local: this repository is public.
+train/content/messages/

@@ -1,0 +1,31 @@
+# The switch: MODEL_MODE=nvidia | urchade in the environment or .env (unset = default_profile below). It picks the weights together with the entity
+# list, the cut-off and the masking design they were built for. Missing weights stop the startup; there is never a silent fallback.
+#   nvidia   NVIDIA fine-tune, 141 entities, `proposed` design (17 proven regexes + model, one merge rule, no Presidio)
+#   urchade  the earlier fine-tune, 105 entities, `current` design (all regexes + Presidio + model)
+# mask_design can be overridden with MASK_DESIGN.
+default_profile: nvidia
+profiles:
+  urchade:
+    display_name: urchade GLiNER fine-tuned
+    badge: urchade GLiNER · local
+    # Model path and threshold come from the normal settings: FINE_TUNED_MODEL_PATH, GLINER_THRESHOLD.
+    mask_design: current
+    model_path: models/pii_gliner            # where run.sh puts the weights when FINE_TUNED_MODEL_PATH is unset
+    s3_prefix_env: S3_MODEL_PREFIX           # folder in the bucket; unset = the default `models/<name of the weights folder>`
+    label_candidates: data/label_candidates/urchade.json   # look-alike map for the label resolver (used only when LABEL_RESOLVER_ENABLED=1)
+  nvidia:
+    display_name: NVIDIA GLiNER fine-tuned
+    badge: NVIDIA GLiNER · local
+    mask_design: proposed
+    model_path: models/pii_gliner_nvidia     # weights are not in the repo; startup fails if the folder is missing
+    model_path_env: NVIDIA_MODEL_PATH        # overrides model_path, e.g. for newly trained weights
+    s3_prefix_env: NVIDIA_S3_MODEL_PREFIX
+    threshold: 0.3                           # chosen on the calibration half of the validation set
+    threshold_env: NVIDIA_THRESHOLD          # overrides it; GLINER_THRESHOLD belongs to urchade
+    ner_single_call: true                    # ask all 141 labels at once, as on a GPU; in groups this model guesses (F1 0.74 against 0.87 on 59 texts)
+    label_candidates: data/label_candidates/nvidia.json   # look-alike map (ids of the 141-entity list)
+
+# What the service runs. Choose with MODEL_MODE; unset = MODEL_PROFILE / default_profile above.
+modes:
+  urchade: {profile: urchade}
+  nvidia:  {profile: nvidia}

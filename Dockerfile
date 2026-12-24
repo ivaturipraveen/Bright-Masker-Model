@@ -15,7 +15,7 @@
 #   docker run -p 8000:8000 \
 #     -v $(pwd)/models/pii_gliner:/app/models/pii_gliner \
 #     -e FINE_TUNED_MODEL_PATH=/app/models/pii_gliner \
-#     -e GLINER_THRESHOLD=0.55 \
+#     -e GLINER_THRESHOLD=0.35 \      # optional: 0.35 is the built-in default (config.py)
 #     pii-model
 # =============================================================================
 
@@ -34,7 +34,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 # Download spaCy model (pattern layer)
-RUN python -m spacy download en_core_web_sm
+RUN python -m spacy download en_core_web_lg
 
 # Pre-cache base GLiNER model so container starts instantly
 RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_large-v2.1'); print('GLiNER cached')"

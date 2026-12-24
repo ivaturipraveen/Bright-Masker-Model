@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import os
+import threading
 import json
 import re
 import time
@@ -19,21 +21,29 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from config import AppConfig, Config
+from config import DEFAULT_ENTITIES_CONFIG, AppConfig, Config
+from exceptions import LayerFailureError
+import model_profile
 from pipeline.orchestrator import PiiMaskingPipeline
+from pipeline.pattern_layer import PatternLayer
+from utils.text_utils import original_span
 from utils.logger import configure_logging, get_logger
+from utils.pattern_lint import lint_regex, lint_strict
 
 log = get_logger(__name__)
 
 _settings: Config | None = None
 _app_config: AppConfig | None = None
 _pipeline: PiiMaskingPipeline | None = None
+_active: model_profile.ActiveModel | None = None     # which model profile the main pipeline runs
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _settings, _app_config, _pipeline
-    _settings = Config()
+    global _settings, _app_config, _pipeline, _active
+    env = model_profile.apply_mode(os.environ)         # MODEL_MODE (urchade | nvidia); unset = the plain settings
+    _active = model_profile.activate(env)
+    _settings = _active.settings
     configure_logging(_settings.log_level)
     _app_config = AppConfig(settings=_settings)
     _pipeline = PiiMaskingPipeline(_app_config)
@@ -61,6 +71,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="PII Masker API", version="3.1.0", lifespan=lifespan)
 
+
 _static_dir = Path(__file__).parent / "static"
 if _static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
@@ -72,6 +83,10 @@ if _static_dir.exists():
 
 class MaskRequest(BaseModel):
     text: str
+    # Entity ids to mask (see GET /entities). None/omitted = all enabled entities;
+    # an empty or all-blank list is treated like None: mask everything (a PII
+    # service must not fail open).
+    entity_ids: Optional[list[str]] = None
 
 
 class EntityCreateRequest(BaseModel):
@@ -81,7 +96,6 @@ class EntityCreateRequest(BaseModel):
     gliner_label: str = ""
     policy: list[str] = ["general"]
     priority: int = 5
-    confidence_threshold: float = 0.55
     masking_format: str = "[ENTITY {n}]"
     pattern: Optional[str] = None
 
@@ -94,6 +108,9 @@ class SpanInfo(BaseModel):
     confidence: float
     source: str
     strategy: str
+    # Position of `original` in the submitted text (end exclusive); null when clean-up changed the value so it cannot be placed.
+    start: Optional[int] = None
+    end: Optional[int] = None
 
 
 class MaskResponse(BaseModel):
@@ -115,10 +132,13 @@ def _build_mask_response(result, app_config: AppConfig, response_time_ms: float)
         entity_cfg = app_config.entities_by_id.get(span.entity_id)
         strategy = entity_cfg.masking.strategy.value if entity_cfg else "unknown"
         masked_val = masked_lookup.get((span.entity_id, span.text), span.text)
+        pos = original_span(result.original_text, result.cleaned_text, span.start, span.end) if result.cleaned_text else None
         spans.append(SpanInfo(
             entity_id=span.entity_id,
             display_name=span.display_name,
-            original=span.text,
+            original=result.original_text[pos[0]:pos[1]] if pos else span.text,
+            start=pos[0] if pos else None,
+            end=pos[1] if pos else None,
             masked=masked_val,
             confidence=round(span.confidence, 4),
             source=span.source,
@@ -169,10 +189,15 @@ async def health():
     ner_model = _app_config.fine_tuned_model_path or _app_config.gliner_model_name
     return {
         "status": "ok",
+        "model_profile": _active.profile.name if _active else None,
         "ner_model": ner_model,
         "spacy_model": _app_config.spacy_model_name,
         "entities_loaded": len(_app_config.entities),
         "ner_threshold": _app_config.gliner_threshold,
+        # counters since process start (slow patterns): non-zero means look at the ERROR / WARNING logs
+        "presidio_errors_total": PatternLayer.presidio_errors_total,
+        "slow_pattern_total": PatternLayer.slow_pattern_total,
+        "bound_hit_total": PatternLayer.bound_hit_total,
     }
 
 
@@ -212,18 +237,18 @@ def _load_entity_registry() -> dict:
 
     global_cfg = data.get("global", {})
     active_policies: set[str] = set(global_cfg.get("enabled_policies") or [])
-    default_threshold = float(global_cfg.get("default_confidence_threshold", 0.85))
 
+    # What the running service uses (not what the yaml lists): the loaded entities of the active profile, and the regexes/Presidio of the
+    # running design (the proposed design runs only the `proof: true` regexes and no Presidio).
+    loaded = _app_config.entities_by_id
+    proposed = _app_config.mask_design == "proposed"
     entities_out: list[dict] = []
     for raw in data.get("entities") or []:
         policies = raw.get("policy") or ["general"]
         masking = raw.get("masking") or {}
         enabled = bool(raw.get("enabled", True))
         policy_ok = not active_policies or bool(set(policies) & active_policies)
-        threshold = raw.get("confidence_threshold")
-        if threshold is None:
-            threshold = default_threshold
-
+        is_active = raw.get("id") in loaded and policy_ok
         entities_out.append({
             "id": raw.get("id", ""),
             "display_name": raw.get("display_name", ""),
@@ -232,8 +257,9 @@ def _load_entity_registry() -> dict:
             "category": _primary_category(policies, policy_priority),
             "priority": raw.get("priority", 5),
             "enabled": enabled,
-            "is_active": enabled and policy_ok,
-            "confidence_threshold": threshold,
+            "is_active": is_active,
+            "pattern_runs": is_active and bool(raw.get("patterns")) and (not proposed or bool(raw.get("proof"))),
+            "presidio_runs": is_active and bool(raw.get("presidio_type")) and not proposed,
             "gliner_label": raw.get("gliner_label"),
             "has_pattern": bool(raw.get("patterns")),
             "has_presidio": bool(raw.get("presidio_type")),
@@ -257,68 +283,121 @@ def _load_entity_registry() -> dict:
         "enabled_count": sum(1 for e in entities_out if e["enabled"]),
         "by_category": by_category,
         "pipeline_loaded": len(_app_config.entities),
+        "runtime": {
+            "design": _app_config.mask_design,
+            "model_profile": _active.profile.name if _active else None,
+            "ner_model": _app_config.fine_tuned_model_path or _app_config.gliner_model_name,
+            "ner_threshold": _app_config.gliner_threshold,
+            "regex_running": sum(1 for e in entities_out if e["pattern_runs"]),
+            "presidio_running": sum(1 for e in entities_out if e["presidio_runs"]),
+        },
     }
 
 
 @app.get("/entities")
 async def list_entities():
-    return _load_entity_registry()
+    return await asyncio.to_thread(_load_entity_registry)      # parses the yaml: not on the event loop
 
 
 def _append_entity_to_yaml(req: EntityCreateRequest) -> None:
-    """Append a new entity block to entities_config.yaml."""
-    config_path = Path(_settings.entities_config_path) if _settings else Path("entities_config.yaml")
+    """Append a new entity block to entities_config.yaml.
+
+    The entities list sits at column 0 (`- id:`) with keys indented by 2.
+    Strings go through json.dumps (valid YAML double-quoted scalars) so quotes,
+    colons and backslashes can't break the file. The result is parsed before
+    anything is written, so a bad request can't leave a config that won't load.
+    """
+    config_path = Path(_settings.entities_config_path) if _settings else DEFAULT_ENTITIES_CONFIG
     label = req.gliner_label or req.display_name
+    q = json.dumps
 
     lines = [
-        f"\n  - id: {req.id}",
-        f"    display_name: {req.display_name}",
+        f"- id: {req.id}",
+        f"  display_name: {q(req.display_name)}",
     ]
     if req.description:
-        safe_desc = req.description.replace('"', '\\"')
-        lines.append(f'    description: "{safe_desc}"')
-    lines.append(f"    policy: [{', '.join(req.policy)}]")
-    lines.append(f"    enabled: true")
-    lines.append(f"    priority: {req.priority}")
-    lines.append(f"    confidence_threshold: {req.confidence_threshold}")
-    lines.append(f'    gliner_label: "{label}"')
+        lines.append(f"  description: {q(req.description)}")
+    lines.append(f"  policy: [{', '.join(q(p) for p in req.policy)}]")
+    lines.append("  enabled: true")
+    lines.append(f"  priority: {req.priority}")
+    lines.append(f"  gliner_label: {q(label)}")
     if req.pattern:
-        safe_pat = req.pattern.replace("'", "\\'")
-        lines.append(f"    patterns:")
-        lines.append(f"      - '{safe_pat}'")
-    lines.append(f"    masking:")
-    lines.append(f"      strategy: redact")
-    lines.append(f'      format: "{req.masking_format}"')
+        lines.append("  patterns:")
+        lines.append(f"  - {q(req.pattern)}")
+    lines.append("  masking:")
+    lines.append("    strategy: redact")
+    lines.append(f"    format: {q(req.masking_format)}")
 
-    block = "\n".join(lines) + "\n"
-    with open(config_path, "a", encoding="utf-8") as f:
-        f.write(block)
+    existing = config_path.read_text(encoding="utf-8")
+    if any(e.get("id") == req.id for e in (yaml.safe_load(existing) or {}).get("entities", [])):
+        raise EntityExistsError(req.id)   # the file, not memory, is the truth
+    block = ("" if existing.endswith("\n") else "\n") + "\n".join(lines) + "\n"
+    parsed = yaml.safe_load(existing + block)  # raises on bad yaml, nothing written yet
+    if parsed["entities"][-1].get("id") != req.id:
+        raise ValueError("new entity block was not appended to the entities list")
+    # temp file in the same folder + os.replace: a crash or full disk can never leave a half-written config
+    tmp = config_path.with_name(config_path.name + ".tmp")
+    try:
+        tmp.write_text(existing + block, encoding="utf-8")
+        os.replace(tmp, config_path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
-async def _reload_entity_config() -> None:
+def _reload_entity_config_sync() -> None:
     """Reload entities from disk and rebuild NER label groups."""
     if _app_config is None or _pipeline is None:
         return
-    await asyncio.to_thread(_app_config.load)
+    _app_config.load()
     if _pipeline.ner_layer is not None:
-        await asyncio.to_thread(_pipeline.ner_layer._build_label_groups)
+        _pipeline.ner_layer._build_labels()
+
+
+async def _reload_entity_config() -> None:
+    await asyncio.to_thread(_reload_entity_config_sync)
+
+
+class EntityExistsError(ValueError):
+    """An entity with this id is already in the config file."""
+
+
+# One writer at a time. A thread lock, not an asyncio lock: the work runs in a worker thread
+# and the lock must not depend on which event loop is running.
+_entities_write_lock = threading.Lock()
+
+
+def _save_entity(req: EntityCreateRequest) -> None:
+    with _entities_write_lock:
+        _append_entity_to_yaml(req)
+        _reload_entity_config_sync()
 
 
 @app.post("/api/entities")
 async def create_entity(req: EntityCreateRequest):
     if _app_config is None or _settings is None:
         raise HTTPException(503, "Pipeline not initialized")
-
     if not re.match(r'^[a-z][a-z0-9_]{1,63}$', req.id):
         raise HTTPException(400, "id must be lowercase letters/digits/underscores, start with a letter, 2-64 chars")
-    if req.id in _app_config.entities_by_id:
-        raise HTTPException(409, f"Entity '{req.id}' already exists")
     if not req.display_name.strip():
         raise HTTPException(400, "display_name is required")
 
+    if req.pattern:
+        # Same flags the pattern layer uses; reject now instead of saving a pattern
+        # that logs custom_pattern_error on every /mask call and never matches.
+        try:
+            re.compile(req.pattern, re.IGNORECASE | re.MULTILINE)
+        except re.error as exc:
+            raise HTTPException(400, f"invalid regex pattern: {exc}")
+        # Same linear-time rule as the startup lint, so a saved pattern can never stop the next start.
+        g = _app_config.global_config
+        problems = lint_regex(req.pattern, g.pattern_max_width, g.pattern_nested_product_max) + lint_strict(req.pattern)   # client patterns are untimed: strict
+        if problems:
+            raise HTTPException(400, "pattern rejected: " + "; ".join(problems))
+
     try:
-        await asyncio.to_thread(_append_entity_to_yaml, req)
-        await _reload_entity_config()
+        await asyncio.to_thread(_save_entity, req)
+    except EntityExistsError:
+        raise HTTPException(409, f"Entity '{req.id}' already exists")
     except Exception as exc:
         raise HTTPException(500, f"Failed to save entity: {exc}") from exc
 
@@ -329,10 +408,34 @@ async def create_entity(req: EntityCreateRequest):
     }
 
 
+def _resolve_entity_selection(request: "MaskRequest", app_config: Optional[AppConfig] = None) -> Optional[set[str]]:
+    """Turn entity_ids into a set of ids; 400 on any unknown id.
+    None, [] and [""] (Swagger's default) all mean "no selection": mask everything."""
+    if request.entity_ids is None:
+        return None
+    limit = (app_config or _app_config).entity_ids_max
+    if len(request.entity_ids) > limit:
+        raise HTTPException(422, f"entity_ids has {len(request.entity_ids)} items; the limit is {limit}")
+    selected = {i for i in request.entity_ids if i.strip()}
+    if not selected:
+        return None
+    unknown = sorted(selected - (app_config or _app_config).entities_by_id.keys())
+    if unknown:
+        raise HTTPException(400, f"unknown entity_ids={unknown}; see GET /entities")
+    return selected
+
+
 def _max_text_chars() -> int:
-    if _settings is None:
-        return 500_000
-    return _settings.max_text_chars
+    return (_settings or Config()).max_text_chars
+
+
+def _running_summary(model_name: str, entity_count: int) -> str:
+    """One line for the page header: which weights and which design this process runs (read from the loaded config, never a fixed text)."""
+    if _app_config is None:
+        return "Pipeline not initialized"
+    weights = Path(_app_config.fine_tuned_model_path or _app_config.gliner_model_name).name
+    return (f"{model_name} · weights {weights} · {_app_config.mask_design} design · {entity_count} entity types · "
+            f"threshold {_app_config.gliner_threshold}")
 
 
 @app.get("/api/config")
@@ -344,39 +447,85 @@ async def api_config():
         f"{entity_count} entity types · local inference · no LLM" if entity_count else "Local inference"
     )
 
+    prof = _active.profile if _active else None
+    main_name = prof.display_name if prof else settings.local_model_name
+    main_badge = prof.badge if prof else settings.local_model_badge
+    bright_shield = bool(settings.bright_shield_base_url and settings.bright_shield_proxy_enabled)
     return {
         "app_title": settings.app_title,
         "page_title": settings.page_title,
-        "comparison_subtitle": settings.comparison_subtitle,
-        "local_model_name": settings.local_model_name,
-        "local_model_badge": settings.local_model_badge,
+        "comparison_subtitle": settings.comparison_subtitle if bright_shield else _running_summary(main_name, entity_count),
+        "local_model_name": main_name,
+        "local_model_badge": main_badge,
         "local_model_desc": local_desc,
         "remote_model_name": settings.remote_model_name,
         "remote_model_badge": settings.remote_model_badge,
         "remote_model_desc": settings.remote_model_desc,
         "remote_model_offline_label": settings.remote_model_offline_label,
+        "remote_mask_path": f"{settings.bright_shield_proxy_path}/mask",
+        "remote_health_path": f"{settings.bright_shield_proxy_path}/health",
         "entity_count": entity_count,
         "bright_shield_proxy_path": settings.bright_shield_proxy_path,
-        "comparison_enabled": bool(
-            settings.bright_shield_base_url and settings.bright_shield_proxy_enabled
-        ),
+        "comparison_enabled": bright_shield,
         "ui_health_timeout_ms": settings.ui_health_timeout_ms,
     }
 
 
-@app.post("/mask", response_model=MaskResponse)
-async def mask_text(request: MaskRequest):
-    if _pipeline is None or _app_config is None:
-        raise HTTPException(503, "Pipeline not initialized")
+_inflight = 0   # /mask requests being processed or waiting; only touched on the event loop, so no lock is needed
+
+
+def _reject_if_full(limit: int) -> None:
+    if limit > 0 and _inflight >= limit:
+        raise HTTPException(429, "masker is busy, retry shortly", headers={"Retry-After": str(_retry_after_sec())})
+
+
+@asynccontextmanager
+async def _admit(limit: int):
+    """Bound how many requests wait for the model. Over the limit: 429 now, not a minute of queueing.
+    limit <= 0 means unlimited (the old behaviour)."""
+    global _inflight
+    _reject_if_full(limit)
+    _inflight += 1
+    try:
+        yield
+    finally:
+        _inflight -= 1
+
+
+def _retry_after_sec() -> int:
+    return (_settings or Config()).mask_retry_after_sec
+
+
+def _max_inflight() -> int:
+    return 0 if _settings is None else _settings.mask_max_inflight
+
+
+async def _mask_with(pipeline: PiiMaskingPipeline, app_config: AppConfig, request: MaskRequest) -> MaskResponse:
     if not request.text.strip():
         raise HTTPException(400, "text must not be empty")
     max_chars = _max_text_chars()
     if len(request.text) > max_chars:
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
+    selected = _resolve_entity_selection(request, app_config)
     t0 = time.perf_counter()
-    result = await _pipeline.process(request.text)
-    return _build_mask_response(result, _app_config, (time.perf_counter() - t0) * 1000)
+    try:
+        async with _admit(_max_inflight()):
+            # shortcut: a model call already running finishes in its thread after a timeout; it only delays later requests
+            result = await asyncio.wait_for(pipeline.process(request.text, entity_ids=selected), app_config.mask_deadline_sec or None)
+    except TimeoutError as exc:
+        raise HTTPException(503, "masking took too long", headers={"Retry-After": str(app_config.mask_retry_after_sec)}) from exc
+    except LayerFailureError as exc:
+        # Never return text as masked when a detection layer failed.
+        raise HTTPException(503, f"masking unavailable: {exc}") from exc
+    return await asyncio.to_thread(_build_mask_response, result, app_config, (time.perf_counter() - t0) * 1000)   # slow for a long text with many values
+
+
+@app.post("/mask", response_model=MaskResponse)
+async def mask_text(request: MaskRequest):
+    if _pipeline is None or _app_config is None:
+        raise HTTPException(503, "Pipeline not initialized")
+    return await _mask_with(_pipeline, _app_config, request)
 
 
 def _register_bright_shield_proxy_routes(application: FastAPI, settings: Config) -> None:
@@ -468,14 +617,19 @@ async def mask_text_stream(request: MaskRequest):
     if len(request.text) > max_chars:
         raise HTTPException(413, f"text exceeds {max_chars:,} characters")
 
+    selected = _resolve_entity_selection(request)
+    _reject_if_full(_max_inflight())          # a real 429 before the stream starts; the slot itself is taken in _run
     queue: asyncio.Queue = asyncio.Queue()
     result_holder: list = []
     error_holder: list = []
 
     async def _run() -> None:
         try:
-            res = await _pipeline.process(request.text, progress_queue=queue)
+            async with _admit(_max_inflight()):
+                res = await asyncio.wait_for(_pipeline.process(request.text, progress_queue=queue, entity_ids=selected), _app_config.mask_deadline_sec or None)
             result_holder.append(res)
+        except TimeoutError:
+            error_holder.append(TimeoutError("masking took too long"))
         except Exception as exc:
             error_holder.append(exc)
         finally:
@@ -483,13 +637,17 @@ async def mask_text_stream(request: MaskRequest):
 
     async def generate():
         t0 = time.perf_counter()
-        asyncio.create_task(_run())
-
-        while True:
-            event = await queue.get()
-            if event is None:
-                break
-            yield f"data: {json.dumps(event)}\n\n"
+        task = asyncio.create_task(_run())
+        try:
+            while True:
+                event = await queue.get()
+                if event is None:
+                    break
+                yield f"data: {json.dumps(event)}\n\n"
+        finally:
+            # Client left (or we finished): do not keep masking for nobody.
+            if not task.done():
+                task.cancel()
 
         if error_holder:
             yield f"data: {json.dumps({'type': 'error', 'message': str(error_holder[0])})}\n\n"
@@ -497,7 +655,7 @@ async def mask_text_stream(request: MaskRequest):
 
         if result_holder:
             response_time_ms = (time.perf_counter() - t0) * 1000
-            resp = _build_mask_response(result_holder[0], _app_config, response_time_ms)
+            resp = await asyncio.to_thread(_build_mask_response, result_holder[0], _app_config, response_time_ms)
             yield f"data: {json.dumps({'type': 'complete', 'result': resp.model_dump()})}\n\n"
 
     return StreamingResponse(

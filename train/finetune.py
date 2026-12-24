@@ -22,11 +22,14 @@ import logging
 import math
 import os
 import random
+import shutil
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(Path(__file__).parent))
+import train_recipe as recipe_lib      # pure helpers: recipe, trainer kwargs, run record (tested)
 DEFAULT_DATA = ROOT / "train" / "data" / "pii_train.json"
 DEFAULT_OUT  = ROOT / "models" / "pii_gliner"
 DEFAULT_BASE = "urchade/gliner_large-v2.1"
@@ -137,19 +140,53 @@ def _detect_device() -> tuple[str, dict]:
     return "cpu", CPU_PROFILE
 
 
-def load_data(path: Path, seed: int) -> tuple[list[dict], list[dict]]:
+def load_data(path: Path, seed: int, dev_path: Path | None = None) -> tuple[list[dict], list[dict]]:
+    """Without dev_path: random 90/10 split of one file (original behaviour). With dev_path: train = whole `path`,
+    dev = whole `dev_path`, used as given (e.g. dev_gliner.json from generate_data.py --out)."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
+    if dev_path is not None:
+        with open(dev_path, encoding="utf-8") as f:
+            return data, json.load(f)
     random.seed(seed)
     random.shuffle(data)
     split = int(len(data) * 0.9)
     return data[:split], data[split:]
 
 
+def copy_data_manifest(data_path: Path, out_dir: Path) -> None:
+    """Keep the dataset manifest next to the model so a model can be traced to its exact training data."""
+    manifest = Path(data_path).parent / "manifest.json"
+    if manifest.exists():
+        shutil.copy(manifest, Path(out_dir) / "training_data_manifest.json")
+
+
 def _fmt_time(seconds: float) -> str:
     if seconds < 60:
         return f"{seconds:.0f}s"
     return f"{seconds / 60:.1f}min"
+
+
+def _lib_versions() -> dict:
+    from importlib import metadata
+    out = {"python": sys.version.split()[0]}
+    for pkg in ("gliner", "torch", "transformers", "accelerate"):
+        try:
+            out[pkg] = metadata.version(pkg)
+        except metadata.PackageNotFoundError:
+            out[pkg] = None
+    return out
+
+
+def _code_state() -> dict:
+    import subprocess
+
+    def git(*a: str) -> str:
+        try:
+            return subprocess.check_output(["git", "-C", str(ROOT), *a], text=True, stderr=subprocess.DEVNULL).strip()
+        except Exception:
+            return "unknown"
+    return {"commit": git("rev-parse", "HEAD"), "dirty": git("status", "--short", "--", "train", "entities_config.yaml").splitlines()}
 
 
 def run_training(
@@ -159,6 +196,8 @@ def run_training(
     device: str,
     profile: dict,
     seed: int,
+    dev_data: Path | None = None,
+    recipe: dict | None = None,
 ) -> None:
     try:
         from gliner import GLiNER
@@ -171,7 +210,7 @@ def run_training(
 
     # ── Load data ────────────────────────────────────────────────────────────
     print(f"\nLoading training data from {data_path}…")
-    train_data, val_data = load_data(data_path, seed)
+    train_data, val_data = load_data(data_path, seed, dev_data)
     print(f"  Train : {len(train_data):,} examples")
     print(f"  Val   : {len(val_data):,} examples")
 
@@ -188,6 +227,8 @@ def run_training(
     t_load = time.perf_counter()
     model = GLiNER.from_pretrained(base_model)
     print(f"  Model loaded in {_fmt_time(time.perf_counter() - t_load)}")
+    if recipe:
+        recipe_lib.apply_label_sampling(model.config, recipe)       # explicit, not library defaults
 
     # ── Compute steps ────────────────────────────────────────────────────────
     steps_per_epoch = math.ceil(len(train_data) / (profile["batch_size"] * profile["grad_accum"]))
@@ -206,49 +247,52 @@ def run_training(
 
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    training_args = TrainingArguments(
-        output_dir=str(out_dir),
+    if recipe:
+        training_args = TrainingArguments(**recipe_lib.training_kwargs(recipe, out_dir, steps_per_epoch, seed, use_cpu))
+    else:
+        training_args = TrainingArguments(
+            output_dir=str(out_dir),
 
-        # Learning rate
-        learning_rate=profile["lr"],
-        weight_decay=profile["weight_decay"],
-        others_lr=profile["lr"] * 10,         # classifier head LR (10x backbone)
-        others_weight_decay=profile["weight_decay"],
+            # Learning rate
+            learning_rate=profile["lr"],
+            weight_decay=profile["weight_decay"],
+            others_lr=profile["lr"] * 10,         # classifier head LR (10x backbone)
+            others_weight_decay=profile["weight_decay"],
 
-        # Schedule
-        lr_scheduler_type="cosine",
-        warmup_ratio=profile["warmup_ratio"],
+            # Schedule
+            lr_scheduler_type="cosine",
+            warmup_ratio=profile["warmup_ratio"],
 
-        # Batch
-        per_device_train_batch_size=profile["batch_size"],
-        per_device_eval_batch_size=profile["batch_size"] * 2,
-        gradient_accumulation_steps=profile["grad_accum"],
+            # Batch
+            per_device_train_batch_size=profile["batch_size"],
+            per_device_eval_batch_size=profile["batch_size"] * 2,
+            gradient_accumulation_steps=profile["grad_accum"],
 
-        # Training length
-        num_train_epochs=profile["epochs"],
+            # Training length
+            num_train_epochs=profile["epochs"],
 
-        # Eval + checkpoint
-        eval_strategy=profile["eval_strategy"],
-        save_strategy=profile["eval_strategy"],
-        load_best_model_at_end=True,
-        metric_for_best_model="eval_loss",
-        greater_is_better=False,
-        save_total_limit=profile["save_limit"],
-        save_only_model=True,   # skip optimizer/scheduler state — saves ~1.5 GB per checkpoint
+            # Eval + checkpoint
+            eval_strategy=profile["eval_strategy"],
+            save_strategy=profile["eval_strategy"],
+            load_best_model_at_end=True,
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
+            save_total_limit=profile["save_limit"],
+            save_only_model=True,   # skip optimizer/scheduler state — saves ~1.5 GB per checkpoint
 
-        # Precision
-        fp16=profile["fp16"] and not use_cpu,
+            # Precision
+            fp16=profile["fp16"] and not use_cpu,
 
-        # Reproducibility
-        seed=seed,
+            # Reproducibility
+            seed=seed,
 
-        # Misc
-        dataloader_num_workers=0,    # avoid multiprocessing issues on macOS/CPU
-        use_cpu=use_cpu,
-        report_to="none",            # disable wandb / tensorboard unless user sets up
-        logging_steps=max(1, steps_per_epoch // 4),
-        max_grad_norm=profile["max_grad_norm"],
-    )
+            # Misc
+            dataloader_num_workers=0,    # avoid multiprocessing issues on macOS/CPU
+            use_cpu=use_cpu,
+            report_to="none",            # disable wandb / tensorboard unless user sets up
+            logging_steps=max(1, steps_per_epoch // 4),
+            max_grad_norm=profile["max_grad_norm"],
+        )
 
     # ── Build GLiNER-native data collator ────────────────────────────────────
     tokenizer    = model.data_processor.transformer_tokenizer
@@ -283,6 +327,7 @@ def run_training(
 
     # ── Save final model ─────────────────────────────────────────────────────
     model.save_pretrained(str(out_dir))
+    copy_data_manifest(data_path, out_dir)
     print(f"Model saved to: {out_dir}")
 
     # ── Write training summary ────────────────────────────────────────────────
@@ -296,10 +341,19 @@ def run_training(
         "elapsed_s": round(elapsed, 1),
         "output_dir": str(out_dir),
     }
+    if recipe:                                           # full run record: recipe, dataset identity, code state, versions
+        summary["run_record"] = recipe_lib.build_run_record(recipe, data_path.parent, seed, _lib_versions(), _code_state(), len(train_data), len(val_data),
+                                                            elapsed, None)
+        summary["note"] = "all epoch checkpoints are kept; choose the best by F1 with train/select_checkpoint.py"
     with open(out_dir / "training_summary.json", "w") as f:
         json.dump(summary, f, indent=2)
 
     # ── Next steps ────────────────────────────────────────────────────────────
+    if recipe:
+        print("\n" + "=" * 60 + "\n  NEXT STEPS (recipe run: do NOT point production at this folder yet)\n" + "=" * 60)
+        print(f"\n1. Pick the best epoch by F1:  python train/select_checkpoint.py --run {out_dir} --dev <dev_gliner.json>")
+        print("2. Run the exam, the NVIDIA-55 check and /verify on <run>/best before any switch (plan section 6)\n")
+        return
     print("\n" + "=" * 60)
     print("  NEXT STEPS")
     print("=" * 60)
@@ -322,6 +376,8 @@ def main() -> None:
     )
     parser.add_argument("--data",       type=Path, default=DEFAULT_DATA,
                         help="Training data JSON (output of generate_data.py)")
+    parser.add_argument("--dev-data",   type=Path, default=None,
+                        help="Separate dev JSON (e.g. dev_gliner.json from generate_data.py); default: random 90/10 split of --data")
     parser.add_argument("--base-model", default=DEFAULT_BASE,
                         help="Base GLiNER HuggingFace model to fine-tune")
     parser.add_argument("--out",        type=Path, default=DEFAULT_OUT,
@@ -336,6 +392,9 @@ def main() -> None:
     parser.add_argument("--lr",         type=float, default=None,
                         help="Override learning rate from profile")
     parser.add_argument("--seed",       type=int,   default=42)
+    parser.add_argument("--recipe",     type=Path,  default=None,
+                        help="Recipe YAML (train/configs/finetune.yaml): settings as data, F1 checkpoint choice, run record; needs a NEW --out")
+    parser.add_argument("--hardware",   default="a100", help="Hardware choice inside the recipe (a100, gpu24, cpu_smoke)")
     args = parser.parse_args()
 
     if not args.data.exists():
@@ -363,6 +422,16 @@ def main() -> None:
     else:
         profile = auto_profile.copy()
 
+    recipe = None
+    if args.recipe:
+        try:
+            recipe = recipe_lib.load_recipe(args.recipe, args.hardware)
+            recipe_lib.check_out_dir(args.out, production=DEFAULT_OUT)
+        except recipe_lib.RecipeError as exc:
+            print(f"\nERROR: {exc}", file=sys.stderr)
+            sys.exit(1)
+        profile, args.base_model = recipe, recipe_lib.resolve_base_model(args.base_model, DEFAULT_BASE, recipe)
+
     # Apply CLI overrides
     if args.epochs is not None:
         profile["epochs"] = args.epochs
@@ -378,6 +447,8 @@ def main() -> None:
         device=args.device,
         profile=profile,
         seed=args.seed,
+        dev_data=args.dev_data,
+        recipe=recipe,
     )
 
 

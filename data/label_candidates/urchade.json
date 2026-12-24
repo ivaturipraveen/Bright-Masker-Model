@@ -1,0 +1,145 @@
+{
+ "schema": 1,
+ "profile": "urchade",
+ "meaning": "entity id -> look-alike entity ids a final span of that entity may really be. The label resolver re-asks the same GLiNER on a window with only these labels.",
+ "derived_from": {
+  "dataset": "validation_v5 calibration half (confusion of final spans vs gold)",
+  "rule": "alternatives with >= 3 confusions, top 4 per entity",
+  "built": "2026-12-15",
+  "builder": "masker-eval/audit/gliner_second_pass/pass2.py (candidate section)",
+  "measured": "measured once on the held-out test half of the validation set"
+ },
+ "candidates": {
+  "bart_employee_id": [
+   "employee_id"
+  ],
+  "booking_reference": [
+   "flight_number",
+   "application_id"
+  ],
+  "card_last4": [
+   "credit_card_number"
+  ],
+  "city_name": [
+   "street_address",
+   "cookie_session_token",
+   "organization_name",
+   "court_name"
+  ],
+  "clinical_date": [
+   "date_of_birth",
+   "chri",
+   "employment_history",
+   "driver_history"
+  ],
+  "credit_card_number": [
+   "bank_account_number",
+   "iban"
+  ],
+  "date_of_birth": [
+   "clinical_date",
+   "cookie_session_token",
+   "employment_history"
+  ],
+  "dea_number": [
+   "biometric_dna"
+  ],
+  "device_identifier": [
+   "merchant_id"
+  ],
+  "drivers_license": [
+   "bank_account_number",
+   "medical_record_number",
+   "stolen_boats",
+   "merchant_id"
+  ],
+  "flight_number": [
+   "ip_address",
+   "transaction_id"
+  ],
+  "incarceration_info": [
+   "organization_name"
+  ],
+  "license_plate": [
+   "vehicle_registration",
+   "bank_routing_number",
+   "username",
+   "bank_account_number"
+  ],
+  "medical_license_number": [
+   "drivers_license"
+  ],
+  "organization_name": [
+   "insurance_company_name",
+   "court_name",
+   "cookie_session_token",
+   "street_address"
+  ],
+  "passport_number": [
+   "employee_id",
+   "bank_account_number",
+   "student_id",
+   "terminal_id"
+  ],
+  "person_name": [
+   "organization_name",
+   "street_address",
+   "username",
+   "card_holder_name"
+  ],
+  "phone_number": [
+   "biometric_facial_recognition",
+   "fax_number",
+   "bank_account_number",
+   "npi_number"
+  ],
+  "physical_characteristics": [
+   "biometric_iris_scan"
+  ],
+  "ssn": [
+   "tax_id_number"
+  ],
+  "state_id_number": [
+   "biometric_facial_recognition",
+   "employee_id",
+   "medical_record_number",
+   "fingerprint"
+  ],
+  "stolen_vehicle": [
+   "stolen_license_plate"
+  ],
+  "street_address": [
+   "court_name",
+   "card_pin",
+   "bank_routing_number",
+   "city_name"
+  ],
+  "student_id": [
+   "student_records_ferpa"
+  ],
+  "us_state": [
+   "street_address",
+   "race",
+   "university_name",
+   "arrest_record"
+  ],
+  "username": [
+   "cookie_session_token",
+   "medical_record_number",
+   "password",
+   "swift_bic_code"
+  ],
+  "vehicle_registration": [
+   "license_plate"
+  ],
+  "warrant_data": [
+   "foreign_fugitives"
+  ],
+  "zipcode": [
+   "case_number",
+   "street_address",
+   "card_pin",
+   "employee_id"
+  ]
+ }
+}

@@ -1,0 +1,111 @@
+# Settings of train/generate_data.py. There is no row limit: every message that passes the checks is used.
+seed: 20261223
+
+# Rows from an earlier dataset that go into the new one as they are. `leave_out` drops kinds of rows by name (the page lists them with counts).
+earlier_rows:
+  folder: train/data/train_v3m
+  leave_out: []
+  # Mistakes in those rows, corrected while they are read (the old files stay as they are). `cut` removes the start of a value from the text; with
+  # `if_named` only when the sentence before it starts a word the same way, so the kind can still be told. `becomes` changes the label, with `after` only when
+  # the text before the value matches.
+  max_per_template: 20       # rows of one source that differ only in their values; some old generators made over 100 of one
+  corrections:
+  - {entities: [vehicle_vin], match: '(?i)VIN(?: No\.)?[-# ]*(?=[A-Z0-9]{8})', do: cut}                       # the label is the number, not the word VIN
+  - {entities: [cookie_session_token], match: 'AKIA|sk_live_|ghp_', becomes: access_token}                    # the same keys had two labels
+  - {entities: [phone_number], match: '\S', after: '(?i)\bfax(?:[ _]?number)?(?: is)?[\s:|*_"]*$', becomes: fax_number}                   # the words right before the value say it
+  - {entities: [fax_number], match: '\S', after: '(?i)\b(?:tele)?phone(?:[ _]?number)?(?: is)?[\s:|*_"]*$', becomes: phone_number}
+  - {entities: [date_general, clinical_date], match: '\S', after: '(?i)\b(?:date of birth|dob|born on)(?: is)?[\s:|*_"]*$', becomes: date_of_birth}
+  - entities: [missing_person_report, wanted_person_report, sex_offender_report, protection_orders, foreign_fugitives, identity_theft_victims, gang_terrorist_member,
+      supervised_release, probation_record, parole_record, stolen_vehicle, stolen_guns, stolen_license_plate, stolen_boats, stolen_securities, stolen_articles, warrant_data, arrest_record]
+    match: '[A-Z]{4,}(?:[-_ ][A-Z]{2,})*[-_# ]*(?=\d{4})'
+    do: cut
+    if_named: 4              # letters that must be the same
+
+messages:
+  dev_share: 0.1             # this share of messages checks the model during training and is never trained on
+  max_chars: 1200            # what the service gives the model at a time (GLINER_MAX_CHUNK_CHARS)
+  copies: {chat: 6, document: 6}      # rows made of each full message, every one with new values (a message can set its own `copies`)
+  max_similarity: 0.5        # share of 3-word phrases two messages may have in common (blanks count as one word)
+  attempts: 20               # new random values tried when one also appears in a test set
+  looks_private: '\S*@\S+|\+?\(?\d(?:[\d()./-]|\ (?=\d)){5,}\d|\d{5,}'      # ordinary text that matches must be a blank or be listed under `plain`
+  person_blanks: [person_name, first_name, last_name, card_holder_name, physician_name, signature, email_address, username]   # same tag = same person
+
+# Test data must never be in the training data: these sets are compared with every new message.
+test_sets:
+- tests/fixtures/validation_v1.jsonl
+- tests/fixtures/validation_dataset.csv
+- data/validation/validation.jsonl
+- ${MASKER_EVAL_DIR}/data/validation_sealed_v1.jsonl     # kept outside the repo
+- ${MASKER_EVAL_DIR}/challenge_v1/challenge_v1.jsonl         # hard cases per entity, kept outside the repo
+- ${MASKER_EVAL_DIR}/thin_v1/thin_v1.jsonl                  # cases for entities that had few, kept outside the repo
+- ${MASKER_EVAL_DIR}/thin_v1/thin_v2.jsonl
+guard: {ngram: 6, max_shared: 2, min_value_chars: 8, value_max_test_rows: 3}
+
+# Labels the model is told are NOT in a row.
+negatives:
+  same_meaning:              # the base model's own names in the earlier rows -> our entities that mean the same: never 'not here' next to each other
+    first_name: [first_name, person_name]
+    last_name: [last_name, person_name]
+    company_name: [organization_name, bank_name, hospital_name, insurance_company_name, university_name, law_firm_name, hotel_name]
+    date: [date_general, clinical_date, date_of_birth, card_expiration_date]
+    date_time: [date_time_stamp]
+    time: [time_of_day]
+    date_of_birth: [date_of_birth]
+    email: [email_address]
+    url: [url_with_pii]
+    phone_number: [phone_number]
+    fax_number: [fax_number]
+    street_address: [street_address]
+    city: [city_name]
+    state: [us_state]
+    county: [county_name]
+    country: [country_name]
+    postcode: [zipcode]
+    coordinate: [precise_geolocation]
+    occupation: [occupation_title]
+    vehicle_identifier: [vehicle_vin]
+    license_plate: [license_plate, stolen_license_plate]
+    certificate_license_number: [medical_license_number, drivers_license]
+    customer_id: [customer_id]
+    employee_id: [employee_id, bart_employee_id]
+    unique_id: [unique_id]
+    national_id: [national_id]
+    medical_record_number: [medical_record_number]
+    health_plan_beneficiary_number: [health_plan_beneficiary_number]
+    account_number: [bank_account_number]
+    bank_routing_number: [bank_routing_number]
+    swift_bic: [swift_bic_code]
+    credit_debit_card: [credit_card_number]
+    cvv: [card_service_code]
+    pin: [card_pin]
+    ssn: [ssn]
+    tax_id: [tax_id_number]
+    biometric_identifier: [biometric_facial_recognition, biometric_voiceprint, biometric_iris_scan, biometric_dna, fingerprint]
+    biometric identifier code: [biometric_facial_recognition, biometric_voiceprint, biometric_iris_scan, biometric_dna, fingerprint]
+    user_name: [username]
+    password: [password]
+    api_key: [cookie_session_token, access_token]
+    http_cookie: [cookie_session_token]
+    ipv4: [ip_address]
+    ipv6: [ip_address]
+    mac_address: [device_identifier]
+    device_identifier: [device_identifier, imei, device_serial_number]
+    education_level: [education_level]
+    employment_status: [employment_status]
+    language: [language_spoken]
+    race_ethnicity: [race, racial_ethnic_origin]
+    religious_belief: [religion]
+    political_view: [political_view]
+    sexuality: [sexual_orientation]
+    blood_type: [blood_type]
+    age: [age_value]
+  max_per_row: 6
+  # Rows from these sources are asked as many kinds as the model takes, because the service asks for every kind at once. Only sources where every private
+  # value has a label: calling an unlabelled value absent would teach the model to leave it readable. A new source is checked by reading before it goes in.
+  fully_labelled: [message, single, mixed, overlap, disamb, frame, names, ctx_names, ctx_coordinated_names, ctx_hard_formats, ctx_directory, dt_pos, dt_neg,
+    weak_pos, weak_neg, neg_composed, ctx_product_negatives]
+  same:                      # never used against each other
+  - [person_name, first_name, last_name]
+  - [cookie_session_token, access_token]     # an API key can be either
+
+model_config: models/pii_gliner_nvidia/gliner_config.json      # its max_len, max_width and max_types limit every row

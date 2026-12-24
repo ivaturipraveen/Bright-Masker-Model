@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
-from typing import Optional
 
 import typer
 from rich.console import Console
 from rich.table import Table
 
-from config import AppConfig, Config
+import model_profile
+from config import DEFAULT_ENTITIES_CONFIG, AppConfig
 from pipeline.orchestrator import PiiMaskingPipeline
 from utils.logger import configure_logging, get_logger
 
@@ -19,15 +20,16 @@ log = get_logger(__name__)
 
 
 def _build_app_config(config_path: Path) -> AppConfig:
-    settings = Config(entities_config_path=config_path)
+    """Same model as the API: MODEL_MODE / MODEL_PROFILE pick the profile (model_profiles.yaml)."""
+    settings = model_profile.activate(model_profile.apply_mode(os.environ)).settings
     configure_logging(settings.log_level)
-    return AppConfig(settings=settings)
+    return AppConfig(settings=settings, entities_config_path=config_path)
 
 
 @app.command("mask-text")
 def mask_text(
     text: str = typer.Option(..., "--text", help="Input text"),
-    config: Path = typer.Option(Path("entities_config.yaml"), "--config"),
+    config: Path = typer.Option(DEFAULT_ENTITIES_CONFIG, "--config"),
     output: str = typer.Option("table", "--output", help="table | json"),
     show_stats: bool = typer.Option(False, "--show-stats"),
 ) -> None:
@@ -81,7 +83,7 @@ def mask_file(
     input: Path = typer.Option(..., "--input"),
     output: Path = typer.Option(..., "--output"),
     format: str = typer.Option("text", "--format", help="json | text"),
-    config: Path = typer.Option(Path("entities_config.yaml"), "--config"),
+    config: Path = typer.Option(DEFAULT_ENTITIES_CONFIG, "--config"),
 ) -> None:
     app_config = _build_app_config(config)
     pipeline = PiiMaskingPipeline(app_config)
@@ -104,7 +106,7 @@ def mask_batch(
     input_dir: Path = typer.Option(..., "--input-dir"),
     output_dir: Path = typer.Option(..., "--output-dir"),
     workers: int = typer.Option(4, "--workers"),
-    config: Path = typer.Option(Path("entities_config.yaml"), "--config"),
+    config: Path = typer.Option(DEFAULT_ENTITIES_CONFIG, "--config"),
 ) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     app_config = _build_app_config(config)
@@ -129,7 +131,7 @@ def mask_batch(
 
 @app.command("list-entities")
 def list_entities(
-    config: Path = typer.Option(Path("entities_config.yaml"), "--config"),
+    config: Path = typer.Option(DEFAULT_ENTITIES_CONFIG, "--config"),
 ) -> None:
     import yaml
     app_config = _build_app_config(config)

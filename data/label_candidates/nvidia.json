@@ -1,0 +1,222 @@
+{
+ "schema": 1,
+ "profile": "nvidia",
+ "meaning": "entity id -> look-alike entity ids a final span of that entity may really be. The label resolver re-asks the same GLiNER on a window with only these labels.",
+ "derived_from": {
+  "dataset": "validation_v5 calibration half (confusion of final spans vs gold)",
+  "rule": "alternatives with >= 3 confusions, top 4 per entity",
+  "built": "2026-12-15",
+  "builder": "masker-eval/audit/gliner_second_pass/pass2.py (candidate section)",
+  "measured": "measured once on the held-out test half of the validation set"
+ },
+ "candidates": {
+  "access_token": [
+   "password",
+   "private_key"
+  ],
+  "bank_account_number": [
+   "national_id_cpf"
+  ],
+  "bank_name": [
+   "national_id_cnpj"
+  ],
+  "bart_employee_id": [
+   "employee_id"
+  ],
+  "birth_certificate_number": [
+   "national_id"
+  ],
+  "booking_reference": [
+   "private_key"
+  ],
+  "card_last4": [
+   "credit_card_number"
+  ],
+  "city_name": [
+   "country_name",
+   "county_name",
+   "street_address",
+   "cookie_session_token"
+  ],
+  "clinical_date": [
+   "date_time_stamp",
+   "date_general",
+   "date_of_birth",
+   "chri"
+  ],
+  "country_name": [
+   "street_address"
+  ],
+  "credit_card_number": [
+   "bank_account_number",
+   "iban",
+   "imei",
+   "national_id"
+  ],
+  "date_of_birth": [
+   "date_general",
+   "date_time_stamp",
+   "cookie_session_token",
+   "clinical_date"
+  ],
+  "dea_number": [
+   "customer_id",
+   "biometric_dna"
+  ],
+  "device_identifier": [
+   "merchant_id"
+  ],
+  "drivers_license": [
+   "bank_account_number",
+   "medical_record_number",
+   "last_name",
+   "merchant_id"
+  ],
+  "email_address": [
+   "database_connection_string"
+  ],
+  "employee_id": [
+   "birth_certificate_number",
+   "device_serial_number",
+   "incarceration_info"
+  ],
+  "employment_history": [
+   "occupation_title"
+  ],
+  "employment_status": [
+   "student_records_ferpa"
+  ],
+  "flight_number": [
+   "ip_address",
+   "recovery_code",
+   "transaction_id",
+   "unique_id"
+  ],
+  "health_plan_beneficiary_number": [
+   "device_serial_number"
+  ],
+  "iban": [
+   "national_id",
+   "private_key"
+  ],
+  "incarceration_info": [
+   "biometric_facial_recognition",
+   "organization_name",
+   "medical_record_number"
+  ],
+  "incident_report": [
+   "identity_theft_victims"
+  ],
+  "insurance_company_name": [
+   "national_id_cnpj"
+  ],
+  "license_plate": [
+   "vehicle_registration",
+   "username"
+  ],
+  "marital_status": [
+   "national_id"
+  ],
+  "medical_license_number": [
+   "drivers_license",
+   "birth_certificate_number"
+  ],
+  "national_id": [
+   "state_id_number"
+  ],
+  "occupation_title": [
+   "employment_history"
+  ],
+  "organization_name": [
+   "first_name",
+   "last_name",
+   "trade_union_membership",
+   "occupation_title"
+  ],
+  "passport_number": [
+   "employee_id",
+   "bank_account_number",
+   "student_id",
+   "visa_number"
+  ],
+  "password": [
+   "database_connection_string"
+  ],
+  "person_name": [
+   "street_address",
+   "organization_name",
+   "card_holder_name",
+   "last_name"
+  ],
+  "phone_number": [
+   "biometric_facial_recognition",
+   "customer_id",
+   "fax_number",
+   "national_id_cpf"
+  ],
+  "physical_characteristics": [
+   "biometric_iris_scan"
+  ],
+  "physician_name": [
+   "first_name"
+  ],
+  "private_key": [
+   "crypto_wallet_address",
+   "device_serial_number",
+   "password"
+  ],
+  "state_id_number": [
+   "customer_id",
+   "biometric_facial_recognition",
+   "national_id",
+   "medical_record_number"
+  ],
+  "stolen_vehicle": [
+   "stolen_license_plate"
+  ],
+  "street_address": [
+   "court_name",
+   "card_pin"
+  ],
+  "transaction_id": [
+   "unique_id"
+  ],
+  "unique_id": [
+   "device_identifier",
+   "application_id",
+   "password",
+   "crypto_wallet_address"
+  ],
+  "us_state": [
+   "street_address",
+   "national_id",
+   "race",
+   "university_name"
+  ],
+  "username": [
+   "database_connection_string",
+   "customer_id",
+   "cookie_session_token",
+   "medical_record_number"
+  ],
+  "vehicle_registration": [
+   "license_plate"
+  ],
+  "vehicle_vin": [
+   "license_plate"
+  ],
+  "wanted_person_report": [
+   "first_name",
+   "last_name"
+  ],
+  "warrant_data": [
+   "foreign_fugitives"
+  ],
+  "zipcode": [
+   "case_number",
+   "imei",
+   "birth_certificate_number",
+   "street_address"
+  ]
+ }
+}

@@ -1,0 +1,168 @@
+# Rule data for pipeline/span_merger.py: entity ids and word lists that the merger's checks use. Edit here, not in the code.
+# Loaded once at start (path override: MERGER_RULES_PATH); a malformed file stops startup. Every entity id must exist in entities_config.yaml (a test checks it).
+name_entity_ids:   # a confident model name that fully contains a shorter pattern span wins over it
+  - card_holder_name
+  - person_name
+  - physician_name
+name_wins_min_confidence: 0.9   # the model confidence that rule needs
+alpha_reject_entity_ids:   # record/ID types that are never purely alphabetic text (the model tags person names as these from nearby words)
+  - billing_number
+  - foreign_fugitives
+  - gang_terrorist_member
+  - health_plan_beneficiary_number
+  - identity_theft_victims
+  - insurance_policy_number
+  - medical_record_number
+  - missing_person_report
+  - parole_record
+  - probation_record
+  - sex_offender_report
+  - supervised_release
+  - wanted_person_report
+numeric_entity_ids:   # ids that only ever match numeric or structured codes, never plain-text names
+  - bank_account_number
+  - bank_routing_number
+  - billing_number
+  - card_cryptogram
+  - card_iin_bin
+  - card_pin
+  - credit_card_number
+  - device_identifier
+  - iban
+  - ip_address
+  - merchant_id
+  - passport_number
+  - ssn
+  - state_id_number
+  - swift_bic_code
+  - tax_id_number
+  - terminal_id
+  - transaction_id
+label_word_entity_ids:   # place types the model sometimes puts on the label word before "ID"/"number"
+  - city_name
+  - us_state
+person_name_blocklist:   # lab/medical terms that spaCy/Presidio tag as a person (lowercase)
+  - "blood glucose"
+  - "blood pressure"
+  - "cbc"
+  - "cmp"
+  - "complete blood count"
+  - "comprehensive metabolic panel"
+  - "hba1c"
+  - "heart rate"
+  - "lipid profile"
+  - "metabolic panel"
+  - "oxygen saturation"
+  - "urinalysis"
+ner_common_word_blocklist:   # common words the model over-detects in field-label positions (lowercase); a model span that is only one of these is dropped
+  - "a"
+  - "an"
+  - "and"
+  - "approve"
+  - "approved"
+  - "bank"
+  - "billing"
+  - "card"
+  - "category"
+  - "central"
+  - "charter"
+  - "city"
+  - "code"
+  - "complete"
+  - "completed"
+  - "confirm"
+  - "confirmed"
+  - "corporate"
+  - "country"
+  - "credit"
+  - "data"
+  - "debit"
+  - "deliver"
+  - "delivered"
+  - "delivery"
+  - "details"
+  - "document"
+  - "domestic"
+  - "east"
+  - "eastern"
+  - "entry"
+  - "federal"
+  - "field"
+  - "file"
+  - "for"
+  - "form"
+  - "from"
+  - "gateway"
+  - "global"
+  - "identification"
+  - "identifier"
+  - "info"
+  - "information"
+  - "international"
+  - "investment"
+  - "issue"
+  - "issued"
+  - "issuer"
+  - "issues"
+  - "key"
+  - "loyalty"
+  - "mailing"
+  - "merchant"
+  - "name"
+  - "national"
+  - "north"
+  - "northern"
+  - "number"
+  - "of"
+  - "or"
+  - "order"
+  - "payment"
+  - "policies"
+  - "policy"
+  - "prepaid"
+  - "process"
+  - "processed"
+  - "purchase"
+  - "receive"
+  - "received"
+  - "record"
+  - "records"
+  - "reference"
+  - "refund"
+  - "region"
+  - "regional"
+  - "report"
+  - "secure"
+  - "send"
+  - "sent"
+  - "service"
+  - "services"
+  - "session"
+  - "shipping"
+  - "south"
+  - "southern"
+  - "state"
+  - "statement"
+  - "that"
+  - "the"
+  - "these"
+  - "this"
+  - "those"
+  - "to"
+  - "token"
+  - "transaction"
+  - "transfer"
+  - "treasury"
+  - "type"
+  - "validate"
+  - "validated"
+  - "verified"
+  - "verify"
+  - "web"
+  - "west"
+  - "western"
+  - "with"
+  - "without"
+ner_prefix_required:   # a model span of this entity must match this regex (case-insensitive) or it is dropped
+  merchant_id: "\\bMID[\\s\\-_]?"
+  terminal_id: "\\bTID[\\s\\-_]?"

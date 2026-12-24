@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from config import AppConfig
 from models.schemas import PreprocessedText
 from utils.text_utils import (
@@ -9,7 +11,6 @@ from utils.text_utils import (
     normalize_whitespace,
     strip_html,
     strip_markdown,
-    walk_json,
 )
 
 
@@ -18,6 +19,10 @@ class Preprocessor:
         self._config = config
 
     async def process(self, text: str) -> PreprocessedText:
+        # CPU work on up to MAX_TEXT_CHARS of text: keep it off the event loop.
+        return await asyncio.to_thread(self._process, text)
+
+    def _process(self, text: str) -> PreprocessedText:
         original_length = len(text)
 
         # 1. Fix encoding artifacts (smart quotes, Windows line endings, etc.)
@@ -45,9 +50,3 @@ class Preprocessor:
             format=fmt,
             original_length=original_length,
         )
-
-    async def split_structured(
-        self, data: dict | list, path: str = ""
-    ) -> list[tuple[str, str]]:
-        """Recursively walk JSON/dict and return (field_path, string_value) pairs."""
-        return walk_json(data, path)

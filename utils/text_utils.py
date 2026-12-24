@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Optional
 
 
 # ── Encoding & character normalization ────────────────────────────────────────
@@ -35,6 +34,38 @@ def normalize_whitespace(text: str) -> str:
     # Trailing space on each line
     text = re.sub(r" +\n", "\n", text)
     return text.strip()
+
+
+# Characters clean-up maps to another character, and characters it deletes (see normalize_encoding).
+_EQUIV = {"-": "-\u2013\u2014", '"': '"\u201c\u201d', "'": "'\u2018\u2019", " ": " \t\u00a0"}
+_DELETED = "[\u200b\u00ad\x00\r]*"
+
+
+def original_span(raw: str, cleaned: str, start: int, end: int) -> tuple[int, int] | None:
+    """Where cleaned[start:end] is in the caller's own text. Clean-up changes dashes, quotes and spaces, so the n-th occurrence of the
+    value in the cleaned text is matched to the n-th occurrence in the raw text that cleans to the same value. None when no such raw
+    text exists (markup removed inside the value). Linear time: the pattern is literal characters and single classes."""
+    value = cleaned[start:end]
+    if not value:
+        return None
+    if raw == cleaned:
+        return start, end
+    nth = sum(1 for _ in re.finditer(re.escape(value), cleaned[:start]))
+    if value in raw and raw.count(value) == cleaned.count(value):
+        rx = re.compile(re.escape(value))
+    else:
+        parts = ["[ \t\u00a0]+" if ch == " " else "[" + re.escape(_EQUIV.get(ch, ch)) + "]" for ch in value]
+        rx = re.compile(_DELETED.join(parts))
+    for k, m in enumerate(rx.finditer(raw)):
+        if k == nth:
+            return (m.start(), m.end()) if normalize_whitespace(normalize_encoding(m.group(0))) == value else None
+    return None
+
+
+def original_value(raw: str, cleaned: str, start: int, end: int) -> str:
+    """The caller's own text for cleaned[start:end] (see original_span); the cleaned value when it cannot be placed."""
+    pos = original_span(raw, cleaned, start, end)
+    return raw[pos[0]:pos[1]] if pos else cleaned[start:end]
 
 
 # ── Format detection ──────────────────────────────────────────────────────────
@@ -71,7 +102,9 @@ def detect_format(text: str) -> str:
 
 # ── Content stripping ─────────────────────────────────────────────────────────
 
-_HTML_TAG_RE = re.compile(r"<[^>]{1,200}>")
+# A real tag: name, optional attributes, `>`; or a comment/doctype. "<jdoe@x.com>", "<https://...>" and "<+1 415 ...>" are text, not tags.
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]{0,200})?/?>|<!--[^>]{0,200}>|<![A-Za-z][^<>]{0,200}>")
+_NOT_A_TAG_RE = re.compile(r"<(?!/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>])|!)")
 
 def has_html(text: str) -> bool:
     return bool(_HTML_TAG_RE.search(text))
@@ -83,7 +116,8 @@ def strip_html(text: str) -> str:
         return text
     try:
         from bs4 import BeautifulSoup
-        return BeautifulSoup(text, "html.parser").get_text(separator="\n")
+        # the parser would also swallow "<name@host>" as a tag: escape every "<" that does not open a real tag
+        return BeautifulSoup(_NOT_A_TAG_RE.sub("&lt;", text), "html.parser").get_text(separator="\n")
     except ImportError:
         text = _HTML_TAG_RE.sub(" ", text)
         # Basic HTML entity decoding
@@ -105,10 +139,11 @@ def strip_markdown(text: str) -> str:
     text = re.sub(r"_{2}(.+?)_{2}", r"\1", text, flags=re.DOTALL)
     # ATX Headers: ## Title → Title
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
-    # Markdown links: [text](url) → text
-    text = re.sub(r"\[([^\]]+)\]\([^\)]*\)", r"\1", text)
-    # Images: ![alt](url) → alt
-    text = re.sub(r"!\[([^\]]*)\]\([^\)]*\)", r"\1", text)
+    # Markdown links and images: [text](url) → text. Bounded, single-line patterns (unbounded
+    # ones were quadratic) and skipped when no "](" exists.
+    if "](" in text:
+        text = re.sub(r"\[([^\]\n]{1,300})\]\([^)\n]{0,1000}\)", r"\1", text)
+        text = re.sub(r"!\[([^\]\n]{0,300})\]\([^)\n]{0,1000}\)", r"\1", text)
     # Horizontal rules
     text = re.sub(r"^[-*_]{3,}\s*$", "", text, flags=re.MULTILINE)
     # Blockquotes: > text → text
@@ -120,7 +155,8 @@ def strip_markdown(text: str) -> str:
 
 def detect_language(text: str) -> str:
     try:
-        from langdetect import detect, LangDetectException
+        from langdetect import DetectorFactory, detect
+        DetectorFactory.seed = 0  # langdetect is random by default: same text must give the same language
         return detect(text)
     except Exception:
         return "en"
@@ -159,21 +195,3 @@ def chunk_text(
             start = 0
 
     return chunks
-
-
-# ── JSON walker ───────────────────────────────────────────────────────────────
-
-def walk_json(data: object, path: str = "") -> list[tuple[str, str]]:
-    """Recursively walk JSON-like structure, returning (field_path, string_value) pairs."""
-    results: list[tuple[str, str]] = []
-    if isinstance(data, dict):
-        for key, value in data.items():
-            child_path = f"{path}.{key}" if path else key
-            results.extend(walk_json(value, child_path))
-    elif isinstance(data, list):
-        for i, item in enumerate(data):
-            child_path = f"{path}[{i}]"
-            results.extend(walk_json(item, child_path))
-    elif isinstance(data, str) and len(data) > 3:
-        results.append((path, data))
-    return results

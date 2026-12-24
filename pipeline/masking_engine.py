@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import threading
+
 from config import AppConfig
-from exceptions import MaskingError
+from config import PLACEHOLDER_ENCRYPTION_KEY
+from exceptions import ConfigValidationError, MaskingError
 from models.schemas import DetectedSpan, MaskedSpan, MaskingStrategy
 from strategies.masking_strategies import (
+    restyle,
     build_token_map,
     encrypt_deterministic,
     hash_value,
@@ -19,8 +23,14 @@ log = get_logger(__name__)
 class MaskingEngine:
     def __init__(self, config: AppConfig) -> None:
         self._config = config
+        self._lock = threading.Lock()  # mask() keeps per-call state on self and shares one Faker
         self._cache: dict[str, str] = {}
         self._type_counters: dict[str, int] = {}
+        if config.encryption_key == PLACEHOLDER_ENCRYPTION_KEY and any(
+                e.masking.strategy == MaskingStrategy.ENCRYPT for e in config.entities):
+            raise ConfigValidationError(
+                "an entity uses the 'encrypt' strategy but ENCRYPTION_KEY is unset or still the "
+                "public placeholder; set ENCRYPTION_KEY to a random secret")
         self._encryption_key = config.encryption_key.encode()
 
         from faker import Faker
@@ -30,9 +40,18 @@ class MaskingEngine:
     def mask(
         self, text: str, spans: list[DetectedSpan]
     ) -> tuple[str, list[MaskedSpan]]:
-        # Reset per-document state so each request gets sequential counters from 1.
+        # The pipeline calls this from worker threads: one call at a time.
+        with self._lock:
+            return self._mask(text, spans)
+
+    def _mask(
+        self, text: str, spans: list[DetectedSpan]
+    ) -> tuple[str, list[MaskedSpan]]:
+        # Reset per-document state so each request gets sequential counters from 1,
+        # and reseed so the same input always gets the same fake values.
         self._type_counters = {}
         self._cache = {}
+        self._faker.seed_instance(self._config.faker_seed)
         # Pass 1: assign counters in left-to-right order so {n} matches document order.
         for span in sorted(spans, key=lambda s: s.start):
             entity_cfg = self._config.entities_by_id.get(span.entity_id)
@@ -45,7 +64,7 @@ class MaskingEngine:
                         span.text,
                         span.entity_id,
                         entity_cfg.masking.strategy,
-                        entity_cfg.masking.format,
+                        restyle(entity_cfg.masking.format, self._config.mask_token_style),
                         entity_cfg.counter_group,
                     )
                     self._cache[cache_key] = masked_value
@@ -71,8 +90,7 @@ class MaskingEngine:
             log.debug("masking_applied",
                       entity=span.entity_id,
                       strategy=entity_cfg.masking.strategy.value,
-                      original=original,
-                      masked=masked_value)
+                      length=len(original))
 
             chars[span.start : span.end] = list(masked_value)
             masked_spans.append(
@@ -86,10 +104,7 @@ class MaskingEngine:
                 )
             )
 
-        log.debug("masking_summary",
-                 total=len(masked_spans),
-                 results=[{"entity": ms.entity_id, "original": ms.original, "masked": ms.masked}
-                          for ms in masked_spans])
+        log.debug("masking_summary", total=len(masked_spans))
         return "".join(chars), masked_spans
 
     def _apply_strategy(

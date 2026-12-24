@@ -1,0 +1,25 @@
+# Keep secrets, local environments and generated output out of the image.
+.env
+.env.*
+!.env.example
+.venv/
+.git/
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+scripts/validation_results_*
+test.txt
+
+# Local fine-tuned weights (1.7 GB each; the service image gets its model from S3 or a mounted volume)
+models/fine_tuned/
+# Generated training data (large, rebuilt by train/build_dataset.py)
+train/data/
+# The service image carries no training code, tests or dev tools (see the Dockerfile header)
+train/
+tests/
+scripts/
+Testing/
+pytest.ini
+start.sh

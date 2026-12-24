@@ -683,7 +683,6 @@
     .registry-table-view col.col-detect  { width: 14%; }
     .registry-table-view col.col-policy  { width: 14%; }
     .registry-table-view col.col-pri     { width: 5%; }
-    .registry-table-view col.col-thresh  { width: 9%; }
     .registry-table-view col.col-format  { width: 22%; }
     .registry-table-view col.col-status  { width: 10%; }
 
@@ -741,10 +740,6 @@
       border-radius: 5px; font-size: 0.75rem; font-weight: 700;
       background: var(--bg-subtle); border: 1px solid var(--border);
       color: var(--text);
-    }
-    .thresh-val {
-      font-variant-numeric: tabular-nums;
-      font-size: 0.8125rem; font-weight: 600; color: var(--text-secondary);
     }
     .mask-chip {
       display: inline-block; max-width: 100%;
@@ -929,7 +924,7 @@
           </div>
           <div class="stat-card">
             <div class="stat-card-value" id="statPattern">—</div>
-            <div class="stat-card-label">With Patterns</div>
+            <div class="stat-card-label">Regex Running</div>
           </div>
         </div>
         <div class="registry-add-btn">
@@ -955,7 +950,6 @@
               <option value="priority">Sort: Priority</option>
               <option value="name">Sort: Name A–Z</option>
               <option value="id">Sort: ID</option>
-              <option value="threshold">Sort: Threshold</option>
             </select>
             <div class="view-toggle" role="group" aria-label="View mode">
               <button type="button" class="view-toggle-btn" id="viewGroupedBtn" onclick="setEntityView('grouped')">Grouped</button>
@@ -1003,7 +997,6 @@
                   <col class="col-detect" />
                   <col class="col-policy" />
                   <col class="col-pri" />
-                  <col class="col-thresh" />
                   <col class="col-format" />
                   <col class="col-status" />
                 </colgroup>
@@ -1013,13 +1006,12 @@
                     <th>Detection</th>
                     <th>Policy</th>
                     <th class="col-num">Pri</th>
-                    <th class="col-num">Threshold</th>
                     <th>Mask format</th>
                     <th>Status</th>
                   </tr>
                 </thead>
                 <tbody id="entityTableBody">
-                  <tr><td colspan="7" class="empty-state">Loading…</td></tr>
+                  <tr><td colspan="6" class="empty-state">Loading…</td></tr>
                 </tbody>
               </table>
             </div>
@@ -1066,10 +1058,6 @@
               <input class="form-input" type="number" id="fPriority" value="5" min="1" max="10" />
             </div>
             <div class="form-group">
-              <label class="form-label" for="fThreshold">Confidence Threshold</label>
-              <input class="form-input" type="number" id="fThreshold" value="0.55" min="0.1" max="1.0" step="0.05" />
-            </div>
-            <div class="form-group">
               <label class="form-label" for="fPolicy">Policy</label>
               <select class="form-select" id="fPolicy">
                 <option value="general">general</option>
@@ -1099,6 +1087,8 @@
   <script>
     let UI = {
       bright_shield_proxy_path: '/proxy/bright-shield',
+      remote_mask_path: '/proxy/bright-shield/mask',
+      remote_health_path: '/proxy/bright-shield/health',
       comparison_enabled: false,
       ui_health_timeout_ms: 8000,
       remote_model_badge: 'Remote model',
@@ -1150,7 +1140,7 @@
       const rows = (data.spans || []).map(sp => {
         const pct = Math.round((sp.confidence || 0) * 100);
         return `<tr>
-          <td style="max-width:120px;word-break:break-word">${esc(sp.display_name || sp.entity_id)}</td>
+          <td style="min-width:9rem;overflow-wrap:break-word">${esc(sp.display_name || sp.entity_id)}</td>
           <td><span class="original-val">${esc(sp.original)}</span></td>
           <td><span class="masked-val">${esc(sp.masked)}</span></td>
           <td>
@@ -1181,6 +1171,9 @@
           }
         </div>`;
     }
+
+    // Names of the two compared models; filled from /api/config so the page never mislabels them.
+    const modelNames = { left: 'First model', right: 'Second model' };
 
     function buildDiff(glinerData, llmData) {
       if (!glinerData || !llmData) return;
@@ -1215,18 +1208,18 @@
           rows.push(`<div class="diff-row">
             <span class="entity-name">${esc(display)}</span>
             <span class="diff-tag ${agree ? 'diff-tag--agree' : 'diff-tag--disagree'}">${agree ? 'Both agree' : 'Differ'}</span>
-            <span class="diff-detail">GLiNER: ${esc([...gTexts].join(', '))} &nbsp;·&nbsp; LLM: ${esc([...lTexts].join(', '))}</span>
+            <span class="diff-detail">${esc(modelNames.left)}: ${esc([...gTexts].join(', '))} &nbsp;·&nbsp; ${esc(modelNames.right)}: ${esc([...lTexts].join(', '))}</span>
           </div>`);
         } else if (inG) {
           rows.push(`<div class="diff-row">
             <span class="entity-name">${esc(display)}</span>
-            <span class="diff-tag diff-tag--gliner">GLiNER only</span>
+            <span class="diff-tag diff-tag--gliner">${esc(modelNames.left)} only</span>
             <span class="diff-detail">${esc([...gMap[key].texts].join(', '))}</span>
           </div>`);
         } else {
           rows.push(`<div class="diff-row">
             <span class="entity-name">${esc(display)}</span>
-            <span class="diff-tag diff-tag--llm">LLM only</span>
+            <span class="diff-tag diff-tag--llm">${esc(modelNames.right)} only</span>
             <span class="diff-detail">${esc([...lMap[key].texts].join(', '))}</span>
           </div>`);
         }
@@ -1279,7 +1272,7 @@
       }
 
       async function callRemote() {
-        const res = await fetch(`${UI.bright_shield_proxy_path}/mask`, { method: 'POST', headers, body: payload });
+        const res = await fetch(UI.remote_mask_path, { method: 'POST', headers, body: payload });
         if (!res.ok) { const e = await res.json(); throw new Error(e.detail || `HTTP ${res.status}`); }
         return res.json();
       }
@@ -1329,6 +1322,7 @@
       document.getElementById('appTitle').textContent = cfg.app_title;
       document.getElementById('comparisonSubtitle').textContent = cfg.comparison_subtitle;
       document.getElementById('localBadge').textContent = cfg.local_model_badge;
+      modelNames.left = cfg.local_model_name; modelNames.right = cfg.remote_model_name;
       document.getElementById('glinerPanelName').textContent = cfg.local_model_name;
       document.getElementById('glinerPanelDesc').textContent = cfg.local_model_desc;
       document.getElementById('llmPanelName').textContent = cfg.remote_model_name;
@@ -1350,7 +1344,7 @@
       if (!UI.comparison_enabled) return;
       const offline = UI.remote_model_offline_label;
       try {
-        const res = await fetch(`${UI.bright_shield_proxy_path}/health`, {
+        const res = await fetch(UI.remote_health_path, {
           signal: AbortSignal.timeout(UI.ui_health_timeout_ms),
         });
         if (res.ok) {
@@ -1408,8 +1402,8 @@
 
     function detectionBadges(e) {
       const parts = [];
-      if (e.has_pattern) parts.push('<span class="dt dt-pattern">Pattern</span>');
-      if (e.has_presidio) parts.push('<span class="dt dt-presidio">Presidio</span>');
+      if (e.pattern_runs ?? e.has_pattern) parts.push('<span class="dt dt-pattern">Pattern</span>');
+      if (e.presidio_runs ?? e.has_presidio) parts.push('<span class="dt dt-presidio">Presidio</span>');
       if (e.has_gliner || e.gliner_label) parts.push('<span class="dt dt-ner">GLiNER</span>');
       return parts.length ? `<span class="tags">${parts.join('')}</span>` : '<span style="color:var(--text-faint)">—</span>';
     }
@@ -1426,25 +1420,19 @@
       return 'e-dot e-dot--on';
     }
 
-    function formatThreshold(e) {
-      const t = e.confidence_threshold;
-      return t != null ? Number(t).toFixed(2) : '0.85';
-    }
-
     function sortEntities(list) {
       const mode = document.getElementById('entitySort')?.value || 'priority';
       const sorted = [...list];
       if (mode === 'name') sorted.sort((a, b) => a.display_name.localeCompare(b.display_name));
       else if (mode === 'id') sorted.sort((a, b) => a.id.localeCompare(b.id));
-      else if (mode === 'threshold') sorted.sort((a, b) => (b.confidence_threshold || 0) - (a.confidence_threshold || 0));
       else sorted.sort((a, b) => a.priority - b.priority || a.display_name.localeCompare(b.display_name));
       return sorted;
     }
 
     function entityMatchesDetection(e, filters) {
       if (!filters.size) return true;
-      if (filters.has('pattern') && e.has_pattern) return true;
-      if (filters.has('presidio') && e.has_presidio) return true;
+      if (filters.has('pattern') && (e.pattern_runs ?? e.has_pattern)) return true;
+      if (filters.has('presidio') && (e.presidio_runs ?? e.has_presidio)) return true;
       if (filters.has('ner') && (e.has_gliner || e.gliner_label)) return true;
       return false;
     }
@@ -1494,7 +1482,8 @@
       const byCat = data.by_category || {};
       document.getElementById('statHipaa').textContent = byCat.hipaa ?? entities.filter(e => e.category === 'hipaa').length;
       document.getElementById('statPci').textContent = byCat.pci_dss ?? entities.filter(e => e.category === 'pci_dss').length;
-      document.getElementById('statPattern').textContent = entities.filter(e => e.has_pattern).length;
+      // Regexes the running design actually uses (the proposed design runs only the proven ones), not every regex the yaml lists.
+      document.getElementById('statPattern').textContent = data.runtime?.regex_running ?? entities.filter(e => e.pattern_runs ?? e.has_pattern).length;
     }
 
     function buildPolicyFilters(categories, entities) {
@@ -1566,7 +1555,6 @@
     }
 
     function renderEntityRow(e) {
-      const thresh = formatThreshold(e);
       return `<div class="entity-row">
         <div class="entity-row-main">
           <div class="entity-row-name">
@@ -1621,11 +1609,10 @@
       const tbody = document.getElementById('entityTableBody');
       if (!tbody) return;
       if (!entities.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="empty-state">No entities match your filters.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="empty-state">No entities match your filters.</td></tr>';
         return;
       }
       tbody.innerHTML = entities.map(e => {
-        const thresh = formatThreshold(e);
         return `<tr>
           <td class="cell-entity">
             <div class="cell-entity-inner">
@@ -1639,7 +1626,6 @@
           <td>${detectionBadges(e)}</td>
           <td>${policyBadges(e.policy)}</td>
           <td class="cell-num"><span class="pri-badge">${e.priority}</span></td>
-          <td class="cell-num"><span class="thresh-val">${thresh}</span></td>
           <td><span class="mask-chip" title="${esc(e.format)}">${esc(e.format)}</span></td>
           <td>${entityStatusBadge(e)}</td>
         </tr>`;
@@ -1659,7 +1645,7 @@
       } catch (e) {
         const msg = esc(e.message);
         document.getElementById('entityGroups').innerHTML = `<p class="empty-state">Failed to load entities: ${msg}</p>`;
-        document.getElementById('entityTableBody').innerHTML = `<tr><td colspan="7" class="empty-state">Failed to load: ${msg}</td></tr>`;
+        document.getElementById('entityTableBody').innerHTML = `<tr><td colspan="6" class="empty-state">Failed to load: ${msg}</td></tr>`;
       }
     }
 
@@ -1697,7 +1683,6 @@
         gliner_label: document.getElementById('fGliner').value.trim(),
         pattern: document.getElementById('fPattern').value.trim() || null,
         priority: parseInt(document.getElementById('fPriority').value) || 5,
-        confidence_threshold: parseFloat(document.getElementById('fThreshold').value) || 0.55,
         policy: [document.getElementById('fPolicy').value],
         masking_format: document.getElementById('fFormat').value.trim() || '[ENTITY {n}]',
       };
